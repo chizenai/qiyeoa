@@ -54,13 +54,16 @@ const loginRules = {
 }
 
 const handleLogin = async () => {
-  await loginFormRef.value.validate()
   loading.value = true
   try {
+    await loginFormRef.value.validate()
     await userStore.login(loginForm)
     ElMessage.success('登录成功')
   } catch (e) {
     console.error('Login error:', e)
+    if (!e.errors) {
+      ElMessage.error(e.message || '登录失败，请稍后重试')
+    }
   } finally {
     loading.value = false
   }
