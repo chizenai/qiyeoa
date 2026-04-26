@@ -32,11 +32,22 @@ export const useUserStore = defineStore('user', {
     },
     
     async getUserInfo() {
-      const res = await getUserInfo()
-      if (res.code === 200) {
-        this.userInfo = res.data
+      try {
+        const res = await getUserInfo()
+        if (res.code === 200) {
+          this.userInfo = res.data
+          return res
+        }
+      } catch (error) {
+        console.warn('获取用户信息失败，可能token已失效:', error)
+        this.token = ''
+        this.userInfo = { id: null, username: '', name: '', avatar: '', roles: [], permissions: [] }
+        localStorage.removeItem('token')
+        if (router.currentRoute.value.path !== '/login') {
+          router.push('/login')
+        }
       }
-      return res
+      return null
     },
     
     async logout() {
