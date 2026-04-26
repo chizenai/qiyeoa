@@ -11,7 +11,7 @@ import java.util.List;
 @Mapper
 public interface UserMapper extends BaseMapper<User> {
     
-    @Select("SELECT r.* FROM sys_role r " +
+    @Select("SELECT r.id FROM sys_role r " +
             "INNER JOIN sys_user_role ur ON r.id = ur.role_id " +
             "WHERE ur.user_id = #{userId}")
     List<Long> selectRoleIdsByUserId(@Param("userId") Long userId);
