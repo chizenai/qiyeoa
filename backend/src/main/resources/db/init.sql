@@ -736,3 +736,11 @@ INSERT INTO `approval_process` (`id`, `process_name`, `process_code`, `process_t
 INSERT INTO `approval_node` (`id`, `process_id`, `node_name`, `node_order`, `approve_type`, `approver_ids`, `approve_rule`, `status`) VALUES
 (1, 1, '部门经理审批', 1, 2, NULL, 1, 1),
 (2, 1, '人事审批', 2, 1, '1', 1, 1);
+
+-- 初始化默认管理员用户 (密码: 123456)
+INSERT INTO `sys_user` (`id`, `username`, `password`, `name`, `avatar`, `phone`, `email`, `dept_id`, `position_id`, `status`, `sex`, `birthday`) VALUES
+(1, 'admin', '$2a$10$Eqvwvkl.9sT37Gv7v.X4neBdY32X75G07eB3X1rQ42iBx75G07e', '系统管理员', NULL, '13800138000', 'admin@company.com', 1, 1, 1, 1, '1990-01-01');
+
+-- 为管理员分配角色
+INSERT INTO `sys_user_role` (`user_id`, `role_id`) VALUES
+(1, 1);
