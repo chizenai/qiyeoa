@@ -12,7 +12,7 @@ D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\BaseEntity.
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\controller\AttendanceController.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\controller\AuthController.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\common\Result.java
-D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\config\CorsConfig.java
+D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\config\DataInitializer.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\Role.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\common\JwtUtils.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\UserMapper.java
