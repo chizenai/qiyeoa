@@ -14,6 +14,7 @@ const routes = [
     path: '/',
     component: () => import('@/layout/index.vue'),
     redirect: '/dashboard',
+    meta: { hidden: true },
     children: [
       {
         path: 'dashboard',

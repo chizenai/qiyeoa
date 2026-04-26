@@ -1,6 +1,5 @@
 package com.qiyeoa.controller;
 
-import cn.hutool.core.date.DateUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.qiyeoa.common.JwtUtils;
@@ -152,11 +151,12 @@ public class AttendanceController {
         String token = authorization.replace("Bearer ", "");
         Long userId = jwtUtils.getUserIdFromToken(token);
         
+        LocalDate now = LocalDate.now();
         if (year == null) {
-            year = DateUtil.year(LocalDate.now());
+            year = now.getYear();
         }
         if (month == null) {
-            month = DateUtil.month(LocalDate.now()) + 1;
+            month = now.getMonthValue();
         }
         
         Map<String, Object> result = new HashMap<>();
