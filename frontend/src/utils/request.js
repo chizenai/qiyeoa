@@ -70,6 +70,7 @@ request.interceptors.response.use(
       ElMessage.error('请求超时，请稍后重试')
     } else if (error.message === 'Network Error') {
       console.warn('Network Error - 后端服务可能未启动或跨域问题')
+      ElMessage.error('网络错误，请检查后端服务是否启动')
     } else {
       ElMessage.error(error.message || '网络错误')
     }
