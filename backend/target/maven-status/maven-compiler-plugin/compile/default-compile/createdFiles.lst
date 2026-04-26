@@ -1,3 +1,4 @@
+com\qiyeoa\config\GlobalExceptionHandler.class
 com\qiyeoa\common\Result.class
 com\qiyeoa\config\SecurityConfig.class
 com\qiyeoa\controller\AttendanceController.class
