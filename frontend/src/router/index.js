@@ -39,19 +39,19 @@ const routes = [
       {
         path: 'schedule',
         name: 'Schedule',
-        component: Placeholder,
+        component: () => import('@/views/attendance/schedule.vue'),
         meta: { title: '考勤排班', icon: 'Calendar' }
       },
       {
         path: 'statistics',
         name: 'AttendanceStatistics',
-        component: Placeholder,
+        component: () => import('@/views/attendance/statistics.vue'),
         meta: { title: '考勤统计', icon: 'DataLine' }
       },
       {
         path: 'report',
         name: 'AttendanceReport',
-        component: Placeholder,
+        component: () => import('@/views/attendance/report.vue'),
         meta: { title: '报表导出', icon: 'Download' }
       }
     ]
@@ -65,25 +65,25 @@ const routes = [
       {
         path: 'my-approval',
         name: 'MyApproval',
-        component: Placeholder,
+        component: () => import('@/views/approval/my-approval.vue'),
         meta: { title: '我的审批', icon: 'List' }
       },
       {
         path: 'pending',
         name: 'PendingApproval',
-        component: Placeholder,
+        component: () => import('@/views/approval/pending.vue'),
         meta: { title: '待办审批', icon: 'Warning' }
       },
       {
         path: 'history',
         name: 'ApprovalHistory',
-        component: Placeholder,
+        component: () => import('@/views/approval/history.vue'),
         meta: { title: '历史记录', icon: 'Timer' }
       },
       {
         path: 'process',
         name: 'ApprovalProcess',
-        component: Placeholder,
+        component: () => import('@/views/approval/process.vue'),
         meta: { title: '流程管理', icon: 'Operation' }
       }
     ]
@@ -97,19 +97,19 @@ const routes = [
       {
         path: 'dept-notice',
         name: 'DeptNotice',
-        component: Placeholder,
+        component: () => import('@/views/notice/dept-notice.vue'),
         meta: { title: '部门通知', icon: 'OfficeBuilding' }
       },
       {
         path: 'home-notice',
         name: 'HomeNotice',
-        component: Placeholder,
+        component: () => import('@/views/notice/home-notice.vue'),
         meta: { title: '首页公告', icon: 'Megaphone' }
       },
       {
         path: 'message',
         name: 'Message',
-        component: Placeholder,
+        component: () => import('@/views/notice/message.vue'),
         meta: { title: '消息提醒', icon: 'ChatDotRound' }
       }
     ]
@@ -123,19 +123,19 @@ const routes = [
       {
         path: 'daily',
         name: 'DailyReport',
-        component: Placeholder,
+        component: () => import('@/views/report/daily.vue'),
         meta: { title: '日报', icon: 'Document' }
       },
       {
         path: 'weekly',
         name: 'WeeklyReport',
-        component: Placeholder,
+        component: () => import('@/views/report/weekly.vue'),
         meta: { title: '周报', icon: 'Notebook' }
       },
       {
         path: 'monthly',
         name: 'MonthlyReport',
-        component: Placeholder,
+        component: () => import('@/views/report/monthly.vue'),
         meta: { title: '月报', icon: 'Reading' }
       }
     ]
@@ -149,19 +149,19 @@ const routes = [
       {
         path: 'reservation',
         name: 'MeetingReservation',
-        component: Placeholder,
+        component: () => import('@/views/meeting/reservation.vue'),
         meta: { title: '会议室预约', icon: 'Calendar' }
       },
       {
         path: 'my-reservation',
         name: 'MyMeetingReservation',
-        component: Placeholder,
+        component: () => import('@/views/meeting/my-reservation.vue'),
         meta: { title: '我的预约', icon: 'List' }
       },
       {
         path: 'statistics',
         name: 'MeetingStatistics',
-        component: Placeholder,
+        component: () => import('@/views/meeting/statistics.vue'),
         meta: { title: '使用统计', icon: 'DataLine' }
       }
     ]
@@ -175,31 +175,31 @@ const routes = [
       {
         path: 'user',
         name: 'UserManage',
-        component: Placeholder,
+        component: () => import('@/views/system/user.vue'),
         meta: { title: '员工管理', icon: 'User' }
       },
       {
         path: 'dept',
         name: 'DeptManage',
-        component: Placeholder,
+        component: () => import('@/views/system/dept.vue'),
         meta: { title: '部门架构', icon: 'OfficeBuilding' }
       },
       {
         path: 'role',
         name: 'RoleManage',
-        component: Placeholder,
+        component: () => import('@/views/system/role.vue'),
         meta: { title: '角色管理', icon: 'UserFilled' }
       },
       {
         path: 'position',
         name: 'PositionManage',
-        component: Placeholder,
+        component: () => import('@/views/system/position.vue'),
         meta: { title: '岗位设置', icon: 'Briefcase' }
       },
       {
         path: 'archive',
         name: 'ArchiveManage',
-        component: Placeholder,
+        component: () => import('@/views/system/archive.vue'),
         meta: { title: '人员档案', icon: 'Folder' }
       }
     ]
