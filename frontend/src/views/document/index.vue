@@ -320,7 +320,9 @@ import {
   updateFolder,
   deleteFolder,
   getDocumentList,
-  createShare
+  createShare,
+  downloadFile,
+  deleteDocument
 } from '@/api/document'
 
 const loading = ref(false)
@@ -559,18 +561,26 @@ const handleUploadError = () => {
   ElMessage.error('上传失败')
 }
 
-const downloadDocument = (row) => {
-  const token = localStorage.getItem('token')
-  const url = `/api/document/download/${row.id}`
-  
-  const link = document.createElement('a')
-  link.href = `${url}?authorization=${encodeURIComponent(`Bearer ${token}`)}`
-  link.target = '_blank'
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  
-  ElMessage.success('开始下载')
+const downloadDocument = async (row) => {
+  try {
+    ElMessage.info('正在准备下载...')
+    const res = await downloadFile(row.id)
+    
+    const blob = new Blob([res])
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = row.originalName
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+    
+    ElMessage.success('下载完成')
+  } catch (e) {
+    console.error('Download error:', e)
+    ElMessage.error('下载失败')
+  }
 }
 
 const previewDocument = (row) => {
