@@ -1,143 +1,259 @@
 <template>
   <div class="dashboard-container">
-    <el-row :gutter="20" class="stat-row">
-      <el-col :span="6">
-        <div class="stat-card today-punch" :class="{ 'not-punched': !hasPunched }">
-          <div class="stat-content">
-            <div class="stat-title">今日打卡</div>
-            <div class="stat-value">{{ todayPunchStatus }}</div>
-            <el-button 
-              v-if="!hasPunched" 
-              type="success" 
-              size="small" 
-              class="punch-btn"
-              @click="goToPunch"
-            >
-              去打卡
-            </el-button>
-          </div>
-          <div class="stat-icon">
-            <el-icon><Clock /></el-icon>
-          </div>
-        </div>
-      </el-col>
-      <el-col :span="6">
-        <div class="stat-card pending-approval">
-          <div class="stat-content">
-            <div class="stat-title">待办审批</div>
-            <div class="stat-value">{{ pendingCount }}</div>
-          </div>
-          <div class="stat-icon">
-            <el-icon><Document /></el-icon>
-          </div>
-        </div>
-      </el-col>
-      <el-col :span="6">
-        <div class="stat-card notices">
-          <div class="stat-content">
-            <div class="stat-title">未读公告</div>
-            <div class="stat-value">{{ noticeCount }}</div>
-          </div>
-          <div class="stat-icon">
-            <el-icon><Bell /></el-icon>
-          </div>
-        </div>
-      </el-col>
-      <el-col :span="6">
-        <div class="stat-card meetings">
-          <div class="stat-content">
-            <div class="stat-title">今日会议</div>
-            <div class="stat-value">{{ meetingCount }}</div>
-          </div>
-          <div class="stat-icon">
-            <el-icon><OfficeBuilding /></el-icon>
-          </div>
-        </div>
-      </el-col>
-    </el-row>
+    <div class="dashboard-header">
+      <div class="header-title">工作台</div>
+      <div class="header-actions">
+        <el-button 
+          :type="dashboardStore.editMode ? 'primary' : 'default'" 
+          size="small"
+          @click="toggleEditMode"
+        >
+          <el-icon><component :is="dashboardStore.editMode ? 'Check' : 'Edit'" /></el-icon>
+          {{ dashboardStore.editMode ? '完成编辑' : '自定义布局' }}
+        </el-button>
+        <el-button 
+          v-if="dashboardStore.editMode" 
+          size="small"
+          @click="resetLayout"
+        >
+          <el-icon><Refresh /></el-icon>
+          重置布局
+        </el-button>
+      </div>
+    </div>
     
-    <el-row :gutter="20">
-      <el-col :span="16">
-        <el-card class="box-card">
-          <template #header>
-            <div class="card-header">
+    <el-dialog 
+      v-model="widgetSettingsVisible" 
+      title="小部件设置" 
+      width="400px"
+    >
+      <div class="widget-settings">
+        <div 
+          class="widget-item" 
+          v-for="widget in dashboardStore.widgets" 
+          :key="widget.id"
+        >
+          <div class="widget-info">
+            <span>{{ widget.name }}</span>
+          </div>
+          <el-switch 
+            v-model="widget.visible" 
+            @change="handleWidgetToggle(widget.id)"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="widgetSettingsVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+    
+    <div 
+      v-if="dashboardStore.editMode" 
+      class="edit-mode-tip"
+    >
+      <el-alert 
+        title="编辑模式已开启" 
+        type="info" 
+        :closable="false"
+      >
+        <template #default>
+          拖拽小部件可以调整顺序，点击右上角设置按钮可以显示/隐藏小部件。
+          <el-button type="primary" link size="small" @click="widgetSettingsVisible = true">
+            打开小部件设置
+          </el-button>
+        </template>
+      </el-alert>
+    </div>
+    
+    <draggable 
+      v-model="dashboardWidgets" 
+      item-key="id"
+      :disabled="!dashboardStore.editMode"
+      handle=".widget-handle"
+      class="widgets-container"
+    >
+      <template #item="{ element, index }">
+        <div 
+          class="widget-wrapper"
+          :class="{ 'edit-mode': dashboardStore.editMode }"
+          :style="{ gridColumn: `span ${element.colSpan}` }"
+        >
+          <div 
+            v-if="element.id === 'stats' && element.visible"
+            class="widget-card"
+          >
+            <div v-if="dashboardStore.editMode" class="widget-handle">
+              <el-icon><Rank /></el-icon>
+              <span>统计卡片</span>
+            </div>
+            <el-row :gutter="20" class="stat-row">
+              <el-col :span="6">
+                <div class="stat-card today-punch" :class="{ 'not-punched': !hasPunched }">
+                  <div class="stat-content">
+                    <div class="stat-title">今日打卡</div>
+                    <div class="stat-value">{{ todayPunchStatus }}</div>
+                    <el-button 
+                      v-if="!hasPunched" 
+                      type="success" 
+                      size="small" 
+                      class="punch-btn"
+                      @click="goToPunch"
+                    >
+                      去打卡
+                    </el-button>
+                  </div>
+                  <div class="stat-icon">
+                    <el-icon><Clock /></el-icon>
+                  </div>
+                </div>
+              </el-col>
+              <el-col :span="6">
+                <div class="stat-card pending-approval">
+                  <div class="stat-content">
+                    <div class="stat-title">待办审批</div>
+                    <div class="stat-value">{{ pendingCount }}</div>
+                  </div>
+                  <div class="stat-icon">
+                    <el-icon><Document /></el-icon>
+                  </div>
+                </div>
+              </el-col>
+              <el-col :span="6">
+                <div class="stat-card notices">
+                  <div class="stat-content">
+                    <div class="stat-title">未读公告</div>
+                    <div class="stat-value">{{ noticeCount }}</div>
+                  </div>
+                  <div class="stat-icon">
+                    <el-icon><Bell /></el-icon>
+                  </div>
+                </div>
+              </el-col>
+              <el-col :span="6">
+                <div class="stat-card meetings">
+                  <div class="stat-content">
+                    <div class="stat-title">今日会议</div>
+                    <div class="stat-value">{{ meetingCount }}</div>
+                  </div>
+                  <div class="stat-icon">
+                    <el-icon><OfficeBuilding /></el-icon>
+                  </div>
+                </div>
+              </el-col>
+            </el-row>
+          </div>
+          
+          <div 
+            v-else-if="element.id === 'quickActions' && element.visible"
+            class="widget-card"
+          >
+            <div v-if="dashboardStore.editMode" class="widget-handle">
+              <el-icon><Rank /></el-icon>
               <span>快捷功能</span>
             </div>
-          </template>
-          <el-row :gutter="20">
-            <el-col :span="4" v-for="item in quickActions" :key="item.path">
-              <router-link :to="item.path" class="quick-action">
-                <div class="type-icon" :style="{ background: item.color }">
-                  <el-icon :size="32"><component :is="item.icon" /></el-icon>
+            <el-card class="box-card">
+              <template #header>
+                <div class="card-header">
+                  <span>快捷功能</span>
                 </div>
-                <span>{{ item.name }}</span>
-              </router-link>
-            </el-col>
-          </el-row>
-        </el-card>
-      </el-col>
-      <el-col :span="8">
-        <el-card class="box-card">
-          <template #header>
-            <div class="card-header">
-              <span>最近公告</span>
-              <el-link type="primary" :underline="false" @click="$router.push('/notice/home-notice')">
-                更多
-              </el-link>
-            </div>
-          </template>
-          <div class="notice-list" v-loading="noticeLoading">
-            <div class="notice-item" v-for="item in recentNotices" :key="item.id" @click="viewNotice(item)">
-              <div class="notice-title" :title="item.title">
-                <el-tag v-if="item.level === 1" type="danger" size="small">重要</el-tag>
-                <el-tag v-else type="info" size="small">普通</el-tag>
-                <span class="title-text">{{ item.title }}</span>
-              </div>
-              <div class="notice-time">{{ formatDate(item.publishTime) }}</div>
-            </div>
-            <el-empty v-if="recentNotices.length === 0" description="暂无公告" />
+              </template>
+              <el-row :gutter="20">
+                <el-col :span="4" v-for="item in quickActions" :key="item.path">
+                  <router-link :to="item.path" class="quick-action">
+                    <div class="type-icon" :style="{ background: item.color }">
+                      <el-icon :size="32"><component :is="item.icon" /></el-icon>
+                    </div>
+                    <span>{{ item.name }}</span>
+                  </router-link>
+                </el-col>
+              </el-row>
+            </el-card>
           </div>
-        </el-card>
-      </el-col>
-    </el-row>
-    
-    <el-row :gutter="20" style="margin-top: 20px;">
-      <el-col :span="12">
-        <el-card class="box-card">
-          <template #header>
-            <div class="card-header">
-              <span>本月考勤统计</span>
+          
+          <div 
+            v-else-if="element.id === 'recentNotices' && element.visible"
+            class="widget-card"
+          >
+            <div v-if="dashboardStore.editMode" class="widget-handle">
+              <el-icon><Rank /></el-icon>
+              <span>最近公告</span>
             </div>
-          </template>
-          <div ref="attendanceChart" class="chart-container" v-loading="chartLoading"></div>
-        </el-card>
-      </el-col>
-      <el-col :span="12">
-        <el-card class="box-card">
-          <template #header>
-            <div class="card-header">
+            <el-card class="box-card">
+              <template #header>
+                <div class="card-header">
+                  <span>最近公告</span>
+                  <el-link type="primary" :underline="false" @click="$router.push('/notice/home-notice')">
+                    更多
+                  </el-link>
+                </div>
+              </template>
+              <div class="notice-list" v-loading="noticeLoading">
+                <div class="notice-item" v-for="item in recentNotices" :key="item.id" @click="viewNotice(item)">
+                  <div class="notice-title" :title="item.title">
+                    <el-tag v-if="item.level === 1" type="danger" size="small">重要</el-tag>
+                    <el-tag v-else type="info" size="small">普通</el-tag>
+                    <span class="title-text">{{ item.title }}</span>
+                  </div>
+                  <div class="notice-time">{{ formatDate(item.publishTime) }}</div>
+                </div>
+                <el-empty v-if="recentNotices.length === 0" description="暂无公告" />
+              </div>
+            </el-card>
+          </div>
+          
+          <div 
+            v-else-if="element.id === 'attendanceChart' && element.visible"
+            class="widget-card"
+          >
+            <div v-if="dashboardStore.editMode" class="widget-handle">
+              <el-icon><Rank /></el-icon>
+              <span>考勤统计</span>
+            </div>
+            <el-card class="box-card">
+              <template #header>
+                <div class="card-header">
+                  <span>本月考勤统计</span>
+                </div>
+              </template>
+              <div ref="attendanceChart" class="chart-container" v-loading="chartLoading"></div>
+            </el-card>
+          </div>
+          
+          <div 
+            v-else-if="element.id === 'todoList' && element.visible"
+            class="widget-card"
+          >
+            <div v-if="dashboardStore.editMode" class="widget-handle">
+              <el-icon><Rank /></el-icon>
               <span>待办事项</span>
             </div>
-          </template>
-          <el-timeline>
-            <el-timeline-item
-              v-for="(item, index) in todoList"
-              :key="index"
-              :type="item.status === 'done' ? 'primary' : 'warning'"
-              :timestamp="item.time"
-              placement="top"
-            >
-              <el-card :shadow="item.status === 'done' ? 'never' : 'hover'" class="process-card">
-                <h4>{{ item.title }}</h4>
-                <p style="margin: 0; color: #909399; font-size: 13px;">
-                  {{ item.description }}
-                </p>
-              </el-card>
-            </el-timeline-item>
-          </el-timeline>
-        </el-card>
-      </el-col>
-    </el-row>
+            <el-card class="box-card">
+              <template #header>
+                <div class="card-header">
+                  <span>待办事项</span>
+                </div>
+              </template>
+              <el-timeline>
+                <el-timeline-item
+                  v-for="(item, index) in todoList"
+                  :key="index"
+                  :type="item.status === 'done' ? 'primary' : 'warning'"
+                  :timestamp="item.time"
+                  placement="top"
+                >
+                  <el-card :shadow="item.status === 'done' ? 'never' : 'hover'" class="process-card">
+                    <h4>{{ item.title }}</h4>
+                    <p style="margin: 0; color: #909399; font-size: 13px;">
+                      {{ item.description }}
+                    </p>
+                  </el-card>
+                </el-timeline-item>
+              </el-timeline>
+            </el-card>
+          </div>
+        </div>
+      </template>
+    </draggable>
     
     <el-dialog v-model="noticeDetailVisible" title="公告详情" width="600px">
       <el-descriptions :column="2" border v-if="currentNotice">
@@ -155,17 +271,21 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, reactive } from 'vue'
+import { ref, computed, onMounted, onUnmounted, reactive, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import dayjs from 'dayjs'
+import draggable from 'vuedraggable'
+import { useDashboardStore } from '@/store/dashboard'
 import { getTodayStatus, getStatistics, getStatisticsDetail } from '@/api/attendance'
 import { getNoticeList } from '@/api/notice'
 import { getUnreadCount } from '@/api/notice'
 import { getStats } from '@/api/approval'
 
 const router = useRouter()
+const dashboardStore = useDashboardStore()
+
 const todayPunchStatus = ref('未打卡')
 const hasPunched = ref(false)
 const morningPunched = ref(false)
@@ -178,8 +298,22 @@ const chartLoading = ref(false)
 const noticeLoading = ref(false)
 const noticeDetailVisible = ref(false)
 const currentNotice = ref(null)
+const widgetSettingsVisible = ref(false)
 let refreshTimer = null
 let punchReminderTimer = null
+
+const dashboardWidgets = computed({
+  get: () => dashboardStore.visibleWidgets,
+  set: (val) => {
+    val.forEach((widget, index) => {
+      const original = dashboardStore.widgets.find(w => w.id === widget.id)
+      if (original) {
+        original.order = index + 1
+      }
+    })
+    dashboardStore.saveToLocalStorage()
+  }
+})
 
 const quickActions = [
   { name: '打卡', icon: 'Clock', color: '#667eea', path: '/attendance/punch' },
@@ -435,6 +569,25 @@ const loadTodoList = () => {
   ]
 }
 
+const toggleEditMode = () => {
+  dashboardStore.toggleEditMode()
+}
+
+const resetLayout = () => {
+  ElMessageBox.confirm('确定要重置为默认布局吗？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    dashboardStore.resetToDefault()
+    ElMessage.success('布局已重置')
+  }).catch(() => {})
+}
+
+const handleWidgetToggle = (widgetId) => {
+  dashboardStore.toggleWidgetVisibility(widgetId)
+}
+
 onMounted(() => {
   loadPunchStatus()
   loadApprovalStats()
@@ -460,6 +613,89 @@ onUnmounted(() => {
 
 <style lang="scss" scoped>
 .dashboard-container {
+  .dashboard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    
+    .header-title {
+      font-size: 20px;
+      font-weight: bold;
+      color: #303133;
+    }
+    
+    .header-actions {
+      display: flex;
+      gap: 10px;
+    }
+  }
+  
+  .edit-mode-tip {
+    margin-bottom: 20px;
+  }
+  
+  .widget-settings {
+    .widget-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid #ebeef5;
+      
+      &:last-child {
+        border-bottom: none;
+      }
+      
+      .widget-info {
+        font-size: 14px;
+        color: #303133;
+      }
+    }
+  }
+  
+  .widgets-container {
+    display: grid;
+    grid-template-columns: repeat(24, 1fr);
+    gap: 20px;
+    
+    .widget-wrapper {
+      position: relative;
+      grid-column: span 24;
+      
+      &.edit-mode {
+        border: 2px dashed #dcdfe6;
+        border-radius: 8px;
+        padding: 8px;
+        
+        &:hover {
+          border-color: #409eff;
+        }
+      }
+      
+      .widget-handle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        margin-bottom: 8px;
+        background-color: #f5f7fa;
+        border-radius: 4px;
+        cursor: move;
+        font-size: 13px;
+        color: #606266;
+        
+        .el-icon {
+          font-size: 16px;
+        }
+      }
+      
+      .widget-card {
+        width: 100%;
+      }
+    }
+  }
+  
   .stat-row {
     margin-bottom: 20px;
     
@@ -605,5 +841,14 @@ onUnmounted(() => {
     color: #303133;
     white-space: pre-wrap;
   }
+}
+
+.sortable-ghost {
+  opacity: 0.5;
+  background-color: #f5f7fa;
+}
+
+.sortable-chosen {
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
 }
 </style>

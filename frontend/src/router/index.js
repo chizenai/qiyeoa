@@ -167,6 +167,46 @@ const routes = [
     ]
   },
   {
+    path: '/knowledge',
+    component: () => import('@/layout/index.vue'),
+    redirect: '/knowledge/index',
+    meta: { title: '知识库', icon: 'Reading' },
+    children: [
+      {
+        path: 'index',
+        name: 'KnowledgeList',
+        component: () => import('@/views/knowledge/index.vue'),
+        meta: { title: '知识文章', icon: 'Document' }
+      },
+      {
+        path: 'faq',
+        name: 'KnowledgeFAQ',
+        component: () => import('@/views/knowledge/faq.vue'),
+        meta: { title: '常见问题', icon: 'QuestionFilled' }
+      }
+    ]
+  },
+  {
+    path: '/document',
+    component: () => import('@/layout/index.vue'),
+    redirect: '/document/index',
+    meta: { title: '文档管理', icon: 'FolderOpened' },
+    children: [
+      {
+        path: 'index',
+        name: 'DocumentList',
+        component: () => import('@/views/document/index.vue'),
+        meta: { title: '文档列表', icon: 'List' }
+      },
+      {
+        path: 'share',
+        name: 'DocumentShare',
+        component: () => import('@/views/document/share.vue'),
+        meta: { title: '共享文档', icon: 'Share' }
+      }
+    ]
+  },
+  {
     path: '/system',
     component: () => import('@/layout/index.vue'),
     redirect: '/system/user',

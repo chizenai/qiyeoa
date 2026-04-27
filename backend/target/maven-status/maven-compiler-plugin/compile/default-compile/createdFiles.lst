@@ -15,7 +15,5 @@ com\qiyeoa\service\impl\UserServiceImpl.class
 com\qiyeoa\config\DataInitializer.class
 com\qiyeoa\common\JwtUtils.class
 com\qiyeoa\entity\Dept.class
-com\qiyeoa\controller\AuthController.class
 com\qiyeoa\common\PageResult.class
-com\qiyeoa\controller\UserController.class
 com\qiyeoa\service\UserService.class
