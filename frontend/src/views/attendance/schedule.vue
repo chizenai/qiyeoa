@@ -170,6 +170,7 @@ const scheduleList = ref([])
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const scheduleRef = ref(null)
+const editingRowIndex = ref(-1)
 
 const monthOptions = computed(() => {
   const options = []
@@ -306,6 +307,7 @@ const showAddDialog = () => {
 
 const handleEdit = (row) => {
   isEdit.value = true
+  editingRowIndex.value = scheduleList.value.findIndex(item => item.id === row.id)
   Object.assign(scheduleForm, row)
   dialogVisible.value = true
 }
@@ -316,8 +318,12 @@ const handleDelete = (row) => {
     cancelButtonText: '取消',
     type: 'warning'
   }).then(() => {
+    const index = scheduleList.value.findIndex(item => item.id === row.id)
+    if (index > -1) {
+      scheduleList.value.splice(index, 1)
+      pagination.total = scheduleList.value.length
+    }
     ElMessage.success('删除成功')
-    loadSchedule()
   }).catch(() => {})
 }
 
@@ -341,14 +347,35 @@ const handleShiftChange = (val) => {
 const submitSchedule = async () => {
   await scheduleRef.value.validate()
   
-  if (isEdit.value) {
+  if (isEdit.value && editingRowIndex.value > -1) {
+    const updatedRow = {
+      ...scheduleList.value[editingRowIndex.value],
+      ...scheduleForm,
+      date: scheduleForm.date ? dayjs(scheduleForm.date).format('YYYY-MM-DD') : scheduleList.value[editingRowIndex.value].date
+    }
+    scheduleList.value.splice(editingRowIndex.value, 1, updatedRow)
     ElMessage.success('修改成功')
+    editingRowIndex.value = -1
   } else {
+    const newId = Math.max(...scheduleList.value.map(item => item.id), 0) + 1
+    const newRow = {
+      id: newId,
+      date: scheduleForm.date ? dayjs(scheduleForm.date).format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+      shiftType: scheduleForm.shiftType,
+      shiftName: scheduleForm.shiftName,
+      startTime: scheduleForm.startTime,
+      endTime: scheduleForm.endTime,
+      restStart: scheduleForm.restStart,
+      restEnd: scheduleForm.restEnd,
+      remark: scheduleForm.remark,
+      status: scheduleForm.status
+    }
+    scheduleList.value.push(newRow)
+    pagination.total = scheduleList.value.length
     ElMessage.success('添加成功')
   }
   
   dialogVisible.value = false
-  loadSchedule()
 }
 
 onMounted(() => {

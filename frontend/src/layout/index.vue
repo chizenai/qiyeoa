@@ -216,18 +216,33 @@ const submitPassword = async () => {
       border-right: none;
       background-color: #304156;
       
+      :deep(.el-sub-menu) {
+        background-color: #1f2d3d !important;
+      }
+      
       :deep(.el-menu-item),
       :deep(.el-sub-menu__title) {
         color: #fff;
+        background-color: transparent;
         
         &:hover {
-          background-color: #263445;
-          color: #409eff;
+          background-color: #409eff !important;
+          color: #fff;
+        }
+      }
+      
+      :deep(.el-sub-menu .el-menu-item) {
+        background-color: #1f2d3d !important;
+        color: #fff;
+        
+        &:hover {
+          background-color: #409eff !important;
+          color: #fff;
         }
       }
       
       :deep(.el-menu-item.is-active) {
-        background-color: #409eff;
+        background-color: #409eff !important;
         color: #fff;
       }
       
