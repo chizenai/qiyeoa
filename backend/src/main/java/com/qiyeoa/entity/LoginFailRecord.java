@@ -1,15 +1,17 @@
 package com.qiyeoa.entity;
 
-import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.*;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 
+import java.io.Serializable;
 import java.time.LocalDateTime;
 
 @Data
-@EqualsAndHashCode(callSuper = true)
 @TableName("sys_login_fail")
-public class LoginFailRecord extends BaseEntity {
+public class LoginFailRecord implements Serializable {
+    
+    @TableId(type = IdType.AUTO)
+    private Long id;
     
     private String username;
     
@@ -20,4 +22,13 @@ public class LoginFailRecord extends BaseEntity {
     private Integer needCaptcha;
     
     private LocalDateTime expireTime;
+    
+    @TableField(fill = FieldFill.INSERT)
+    private LocalDateTime createTime;
+    
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private LocalDateTime updateTime;
+    
+    @TableLogic
+    private Integer deleted;
 }

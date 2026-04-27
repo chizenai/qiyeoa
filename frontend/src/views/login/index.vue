@@ -45,6 +45,7 @@
                   v-if="captchaImgSrc" 
                   :src="captchaImgSrc" 
                   alt="验证码"
+                  class="captcha-image"
                 />
                 <span v-else class="loading-text">加载中...</span>
               </div>
@@ -75,7 +76,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import { useUserStore } from '@/store/user'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
@@ -109,12 +110,16 @@ const loginRules = {
 const captchaUrl = computed(() => {
   const baseUrl = '/api/captcha/generate'
   const timestamp = Date.now()
+  if (!captchaUuid.value) {
+    captchaUuid.value = generateUuid()
+  }
   return `${baseUrl}?t=${timestamp}&uuid=${captchaUuid.value}`
 })
 
 const refreshCaptcha = () => {
   captchaUuid.value = generateUuid()
   captchaImgSrc.value = captchaUrl.value
+  loginForm.captchaCode = ''
 }
 
 const generateUuid = () => {
@@ -149,16 +154,30 @@ const checkCaptchaForUser = async () => {
     })
     
     if (res.code === 200) {
+      const wasShowingCaptcha = showCaptcha.value
       showCaptcha.value = res.data.needCaptcha || false
       loginFailCount.value = res.data.failCount || 0
       
       if (showCaptcha.value && !captchaImgSrc.value) {
+        refreshCaptcha()
+      } else if (showCaptcha.value && wasShowingCaptcha) {
         refreshCaptcha()
       }
     }
   } catch (e) {
     console.error('Check captcha error:', e)
   }
+}
+
+const isValidationError = (e) => {
+  if (!e) return false
+  if (e.captchaCode || e.username || e.password) {
+    return true
+  }
+  if (Array.isArray(e) && e.length > 0) {
+    return true
+  }
+  return false
 }
 
 const handleLogin = async () => {
@@ -186,14 +205,20 @@ const handleLogin = async () => {
   } catch (e) {
     console.error('Login error:', e)
     
+    if (isValidationError(e)) {
+      ElMessage.warning('请填写完整的登录信息')
+      loading.value = false
+      return
+    }
+    
     const errorData = e.data || (e.response && e.response.data) || e
     
     if (errorData && errorData.data && errorData.data.needCaptcha) {
       showCaptcha.value = true
       loginFailCount.value = errorData.data.failCount || 3
       
+      await nextTick()
       refreshCaptcha()
-      loginForm.captchaCode = ''
       
       if (errorData.message) {
         ElMessage.error(errorData.message)
@@ -203,6 +228,7 @@ const handleLogin = async () => {
       
       if (loginFailCount.value >= 3) {
         showCaptcha.value = true
+        await nextTick()
         refreshCaptcha()
       }
       
@@ -212,6 +238,7 @@ const handleLogin = async () => {
       
       if (loginFailCount.value >= 3) {
         showCaptcha.value = true
+        await nextTick()
         refreshCaptcha()
       }
       
