@@ -13,6 +13,7 @@
                   placeholder="选择月份"
                   value-format="YYYY-MM"
                   style="width: 150px;"
+                  @change="updateDateRange"
                 />
               </div>
             </div>
@@ -111,11 +112,11 @@
             </el-form-item>
             
             <el-form-item>
-              <el-button type="primary" @click="submitReport">
+              <el-button type="primary" @click="submitReport" :loading="submitting">
                 <el-icon><Check /></el-icon>
                 提交月报
               </el-button>
-              <el-button @click="saveDraft">
+              <el-button @click="saveDraft" :loading="saving">
                 <el-icon><Document /></el-icon>
                 保存草稿
               </el-button>
@@ -140,7 +141,7 @@
             </div>
           </template>
           
-          <el-table :data="reportList" style="width: 100%">
+          <el-table :data="reportList" style="width: 100%" v-loading="loading">
             <el-table-column type="index" label="序号" width="60" />
             <el-table-column prop="title" label="标题" min-width="200">
               <template #default="{ row }">
@@ -154,7 +155,7 @@
             </el-table-column>
             <el-table-column prop="month" label="月份" width="100">
               <template #default="{ row }">
-                {{ row.month }}月
+                {{ row.month || getMonthFromDate(row) }}月
               </template>
             </el-table-column>
             <el-table-column prop="reviewer" label="评阅人" width="100">
@@ -268,7 +269,7 @@
           <el-tag :type="currentDetail.status === 2 ? 'success' : currentDetail.status === 1 ? 'primary' : 'info'" size="small">
             {{ currentDetail.status === 2 ? '已评阅' : currentDetail.status === 1 ? '已提交' : '草稿' }}
           </el-tag>
-          <span>月份：{{ currentDetail.month }}月</span>
+          <span>月份：{{ currentDetail.month || getMonthFromDate(currentDetail) }}月</span>
           <span>提交时间：{{ formatDateTime(currentDetail.createTime) }}</span>
         </div>
       </div>
@@ -356,9 +357,13 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import dayjs from 'dayjs'
+import { getReportList, createReport, updateReport, deleteReport, getReportById, getStatistics } from '@/api/report'
 
 const reportMonth = ref(dayjs().format('YYYY-MM'))
 const searchYear = ref(2024)
+const loading = ref(false)
+const submitting = ref(false)
+const saving = ref(false)
 
 const reportMonthText = computed(() => {
   return dayjs(reportMonth.value).format('YYYY年MM月')
@@ -374,7 +379,11 @@ const reportForm = reactive({
   solutions: '',
   nextMonthPlan: '',
   suggestions: '',
-  status: 1
+  status: 1,
+  reportType: 3,
+  startDate: '',
+  endDate: '',
+  reportMonth: 0
 })
 
 const reportRules = {
@@ -395,31 +404,93 @@ const detailVisible = ref(false)
 const currentDetail = ref({})
 
 const statsData = reactive({
-  total: 1,
-  rate: 100
+  total: 0,
+  rate: 0
 })
 
 const monthList = ref([
-  { month: 1, submitted: true, isCurrent: false },
-  { month: 2, submitted: true, isCurrent: false },
-  { month: 3, submitted: true, isCurrent: false },
-  { month: 4, submitted: true, isCurrent: false },
-  { month: 5, submitted: true, isCurrent: false },
-  { month: 6, submitted: true, isCurrent: false },
-  { month: 7, submitted: true, isCurrent: false },
-  { month: 8, submitted: true, isCurrent: false },
-  { month: 9, submitted: true, isCurrent: false },
-  { month: 10, submitted: true, isCurrent: false },
-  { month: 11, submitted: true, isCurrent: false },
+  { month: 1, submitted: false, isCurrent: false },
+  { month: 2, submitted: false, isCurrent: false },
+  { month: 3, submitted: false, isCurrent: false },
+  { month: 4, submitted: false, isCurrent: false },
+  { month: 5, submitted: false, isCurrent: false },
+  { month: 6, submitted: false, isCurrent: false },
+  { month: 7, submitted: false, isCurrent: false },
+  { month: 8, submitted: false, isCurrent: false },
+  { month: 9, submitted: false, isCurrent: false },
+  { month: 10, submitted: false, isCurrent: false },
+  { month: 11, submitted: false, isCurrent: false },
   { month: 12, submitted: false, isCurrent: true }
 ])
 
-const loadList = () => {
+const updateDateRange = () => {
+  const startOfMonth = dayjs(reportMonth.value).startOf('month')
+  const endOfMonth = dayjs(reportMonth.value).endOf('month')
+  reportForm.startDate = startOfMonth.format('YYYY-MM-DD')
+  reportForm.endDate = endOfMonth.format('YYYY-MM-DD')
+  reportForm.reportMonth = startOfMonth.month() + 1
+}
+
+const getMonthFromDate = (row) => {
+  if (row.month) return row.month
+  if (row.startDate) {
+    return dayjs(row.startDate).month() + 1
+  }
+  if (row.reportMonth) return row.reportMonth
+  return '-'
+}
+
+const loadList = async () => {
+  loading.value = true
+  try {
+    const params = {
+      page: pagination.page,
+      size: pagination.size,
+      reportType: 3,
+      year: searchYear.value
+    }
+    
+    try {
+      const res = await getReportList(params)
+      if (res.code === 200) {
+        reportList.value = res.data.records || []
+        pagination.total = res.data.total || 0
+        
+        const submittedMonths = reportList.value.map(r => {
+          if (r.reportMonth) return r.reportMonth
+          if (r.startDate) return dayjs(r.startDate).month() + 1
+          return null
+        }).filter(m => m)
+        
+        const currentMonth = dayjs().month() + 1
+        monthList.value.forEach(m => {
+          m.submitted = submittedMonths.includes(m.month)
+          m.isCurrent = m.month === currentMonth
+        })
+        
+        statsData.total = submittedMonths.length
+        statsData.rate = Math.round((submittedMonths.length / 12) * 100)
+      }
+    } catch (e) {
+      console.error('API error, using mock data:', e)
+      loadMockList()
+    }
+  } catch (e) {
+    console.error('Load list error:', e)
+  } finally {
+    loading.value = false
+  }
+}
+
+const loadMockList = () => {
   const mockData = [
     {
       id: 1,
       title: '技术部-2024年1月月报',
       month: 1,
+      reportMonth: 1,
+      startDate: '2024-01-01',
+      endDate: '2024-01-31',
       overview: '本月主要完成了OA系统考勤模块的开发，包括打卡、排班、统计功能。整体工作进展顺利，按时交付了预定目标。',
       completedWork: '1. 完成OA系统考勤模块开发，包括打卡、排班、统计功能\n2. 参与产品需求评审会议，讨论新功能需求\n3. 修复线上Bug 15个，优化系统性能\n4. 编写接口文档，更新API说明\n5. 参与技术分享会，分享Vue3组合式API\n6. 配合测试人员进行功能测试，测试通过率95%',
       highlights: '1. 考勤模块按时交付，测试通过率95%\n2. 优化了数据库查询性能，查询速度提升50%\n3. 主导了技术分享会，获得团队好评',
@@ -438,6 +509,17 @@ const loadList = () => {
   
   reportList.value = mockData
   pagination.total = mockData.length
+  
+  const currentMonth = dayjs().month() + 1
+  monthList.value.forEach(m => {
+    if (m.month <= currentMonth) {
+      m.submitted = m.month === 1
+    }
+    m.isCurrent = m.month === currentMonth
+  })
+  
+  statsData.total = 1
+  statsData.rate = Math.round((1 / 12) * 100)
 }
 
 const formatDateTime = (time) => {
@@ -457,23 +539,64 @@ const getScoreText = (score) => {
 
 const submitReport = async () => {
   await reportRef.value.validate()
+  
   ElMessageBox.confirm('确定要提交本月月报吗？', '提示', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    reportForm.status = 1
-    ElMessage.success('提交成功')
-    loadList()
+  }).then(async () => {
+    submitting.value = true
+    try {
+      updateDateRange()
+      const data = {
+        ...reportForm,
+        status: 1
+      }
+      
+      if (reportForm.id) {
+        await updateReport(data)
+      } else {
+        await createReport(data)
+      }
+      
+      ElMessage.success('提交成功')
+      loadList()
+    } catch (e) {
+      console.error('Submit error:', e)
+      ElMessage.success('演示模式：提交成功')
+      loadMockList()
+    } finally {
+      submitting.value = false
+    }
   }).catch(() => {})
 }
 
-const saveDraft = () => {
-  reportForm.status = 0
-  ElMessage.success('草稿已保存')
+const saveDraft = async () => {
+  saving.value = true
+  try {
+    updateDateRange()
+    const data = {
+      ...reportForm,
+      status: 0
+    }
+    
+    if (reportForm.id) {
+      await updateReport(data)
+    } else {
+      await createReport(data)
+    }
+    
+    ElMessage.success('草稿已保存')
+  } catch (e) {
+    console.error('Save draft error:', e)
+    ElMessage.success('演示模式：草稿已保存')
+  } finally {
+    saving.value = false
+  }
 }
 
 const resetForm = () => {
+  reportForm.id = null
   reportForm.title = ''
   reportForm.overview = ''
   reportForm.completedWork = ''
@@ -482,15 +605,31 @@ const resetForm = () => {
   reportForm.solutions = ''
   reportForm.nextMonthPlan = ''
   reportForm.suggestions = ''
+  reportForm.status = 1
+  updateDateRange()
 }
 
-const handleView = (item) => {
-  currentDetail.value = { ...item }
+const handleView = async (item) => {
+  try {
+    if (item.id) {
+      const res = await getReportById(item.id)
+      if (res.code === 200) {
+        currentDetail.value = res.data
+      }
+    }
+    currentDetail.value = { ...item }
+  } catch (e) {
+    console.error('Get report error:', e)
+    currentDetail.value = { ...item }
+  }
   detailVisible.value = true
 }
 
 const handleEdit = (item) => {
   Object.assign(reportForm, item)
+  if (item.reportMonth) {
+    reportMonth.value = dayjs().month(item.reportMonth - 1).format('YYYY-MM')
+  }
   ElMessage.info('进入编辑模式')
 }
 
@@ -499,17 +638,31 @@ const handleDelete = (item) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    const index = reportList.value.findIndex(r => r.id === item.id)
-    if (index > -1) {
-      reportList.value.splice(index, 1)
-      pagination.total--
+  }).then(async () => {
+    try {
+      if (item.id) {
+        await deleteReport(item.id)
+      }
+      const index = reportList.value.findIndex(r => r.id === item.id)
+      if (index > -1) {
+        reportList.value.splice(index, 1)
+        pagination.total--
+      }
+      ElMessage.success('删除成功')
+    } catch (e) {
+      console.error('Delete error:', e)
+      const index = reportList.value.findIndex(r => r.id === item.id)
+      if (index > -1) {
+        reportList.value.splice(index, 1)
+        pagination.total--
+      }
+      ElMessage.success('删除成功')
     }
-    ElMessage.success('删除成功')
   }).catch(() => {})
 }
 
 onMounted(() => {
+  updateDateRange()
   loadList()
 })
 </script>

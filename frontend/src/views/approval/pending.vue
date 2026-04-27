@@ -50,7 +50,7 @@
     <el-card class="list-card">
       <template #header>
         <div class="card-header">
-          <el-tabs v-model="activeTab" @tab-click="handleTabClick">
+          <el-tabs v-model="activeTab" @tab-change="handleTabClick">
             <el-tab-pane label="全部待办" name="all" />
             <el-tab-pane label="请假申请" name="leave" />
             <el-tab-pane label="加班申请" name="overtime" />
@@ -66,20 +66,16 @@
         <el-table-column prop="title" label="标题" min-width="200">
           <template #default="{ row }">
             <div class="title-cell">
-              <el-tag :type="getTypeColor(row.type)" size="small" style="margin-right: 8px;">
-                {{ getTypeText(row.type) }}
+              <el-tag :type="getTypeColor(row.processType)" size="small" style="margin-right: 8px;">
+                {{ getTypeText(row.processType) }}
               </el-tag>
               <span class="title-text" @click="handleView(row)">
                 {{ row.title }}
-                <el-tag v-if="row.isUrgent" type="danger" size="small" style="margin-left: 8px;">
-                  紧急
-                </el-tag>
               </span>
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="applicant" label="申请人" width="100" />
-        <el-table-column prop="deptName" label="所属部门" width="120" />
+        <el-table-column prop="userName" label="申请人" width="100" />
         <el-table-column prop="createTime" label="申请时间" width="180">
           <template #default="{ row }">
             {{ formatDateTime(row.createTime) }}
@@ -87,20 +83,15 @@
         </el-table-column>
         <el-table-column prop="days" label="时长/金额" width="120">
           <template #default="{ row }">
-            <template v-if="row.type === 1 || row.type === 2 || row.type === 3">
+            <template v-if="row.processType === 1 || row.processType === 2 || row.processType === 3">
               {{ row.days }}天
             </template>
-            <template v-else-if="row.type === 4">
+            <template v-else-if="row.processType === 4">
               ￥{{ row.amount }}
             </template>
             <template v-else>
               -
             </template>
-          </template>
-        </el-table-column>
-        <el-table-column prop="currentStep" label="当前节点" width="120">
-          <template #default="{ row }">
-            <el-tag type="warning" size="small">{{ row.currentStep }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
@@ -113,9 +104,6 @@
             </el-button>
             <el-button type="danger" link size="small" @click="handleReject(row)">
               驳回
-            </el-button>
-            <el-button type="primary" link size="small" @click="handleTransfer(row)">
-              转交
             </el-button>
           </template>
         </el-table-column>
@@ -134,17 +122,19 @@
       </div>
     </el-card>
     
-    <el-dialog v-model="detailVisible" title="审批详情" width="700px">
-      <el-descriptions :column="2" border>
-        <el-descriptions-item label="审批类型">{{ getTypeText(currentDetail.type) }}</el-descriptions-item>
-        <el-descriptions-item label="当前节点">
-          <el-tag type="warning" size="small">{{ currentDetail.currentStep }}</el-tag>
+    <el-dialog v-model="detailVisible" title="审批详情" width="700px" :close-on-click-modal="false">
+      <el-descriptions :column="2" border v-loading="detailLoading">
+        <el-descriptions-item label="审批类型">{{ getTypeText(currentDetail.processType) }}</el-descriptions-item>
+        <el-descriptions-item label="审批状态">
+          <el-tag :type="getStatusColor(currentDetail.status)" size="small">
+            {{ getStatusText(currentDetail.status) }}
+          </el-tag>
         </el-descriptions-item>
         <el-descriptions-item label="标题" :span="2">{{ currentDetail.title }}</el-descriptions-item>
-        <el-descriptions-item label="申请人">{{ currentDetail.applicant }}</el-descriptions-item>
+        <el-descriptions-item label="申请人">{{ currentDetail.userName }}</el-descriptions-item>
         <el-descriptions-item label="申请时间">{{ formatDateTime(currentDetail.createTime) }}</el-descriptions-item>
-        <el-descriptions-item label="开始时间">{{ currentDetail.startTime || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="结束时间">{{ currentDetail.endTime || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="开始时间" v-if="currentDetail.startTime">{{ formatDateTime(currentDetail.startTime) }}</el-descriptions-item>
+        <el-descriptions-item label="结束时间" v-if="currentDetail.endTime">{{ formatDateTime(currentDetail.endTime) }}</el-descriptions-item>
         <el-descriptions-item label="时长" v-if="currentDetail.days">{{ currentDetail.days }}天</el-descriptions-item>
         <el-descriptions-item label="金额" v-if="currentDetail.amount">￥{{ currentDetail.amount }}</el-descriptions-item>
       </el-descriptions>
@@ -155,17 +145,40 @@
       </div>
       
       <el-divider content-position="left">审批流程</el-divider>
-      <el-steps :active="currentStepIndex" align-center>
+      <el-steps :active="currentStepIndex" align-center finish-status="success">
         <el-step
           v-for="(item, index) in currentDetail.processList"
           :key="index"
-          :title="item.name"
-          :description="item.status === 2 ? '已通过' : item.status === 3 ? '已驳回' : item.status === 1 ? '审批中' : '待审批'"
+          :title="item.nodeName"
+          :description="getProcessStepDescription(item)"
         />
       </el-steps>
       
-      <el-divider content-position="left">处理意见</el-divider>
-      <el-form :model="approvalForm" label-width="80px">
+      <el-timeline style="margin-top: 20px;">
+        <el-timeline-item
+          v-for="(item, index) in currentDetail.processList"
+          :key="index"
+          :type="item.approveResult === 1 ? 'success' : item.approveResult === 2 ? 'danger' : 'warning'"
+          :timestamp="formatDateTime(item.approveTime)"
+          placement="top"
+        >
+          <el-card :shadow="never" class="process-card">
+            <div class="process-header">
+              <span class="process-name">{{ item.nodeName }}</span>
+              <el-tag :type="item.approveResult === 1 ? 'success' : item.approveResult === 2 ? 'danger' : 'info'" size="small">
+                {{ item.approveResult === 1 ? '已通过' : item.approveResult === 2 ? '已驳回' : '待审批' }}
+              </el-tag>
+            </div>
+            <div class="process-content">
+              <div v-if="item.approverName">审批人：{{ item.approverName }}</div>
+              <div v-if="item.comment">意见：{{ item.comment }}</div>
+            </div>
+          </el-card>
+        </el-timeline-item>
+      </el-timeline>
+      
+      <el-divider content-position="left" v-if="currentDetail.status === 1">处理意见</el-divider>
+      <el-form :model="approvalForm" label-width="80px" v-if="currentDetail.status === 1">
         <el-form-item label="意见">
           <el-radio-group v-model="approvalForm.action">
             <el-radio :value="1">通过</el-radio>
@@ -173,53 +186,35 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item label="备注">
-          <el-input v-model="approvalForm.remark" type="textarea" :rows="3" placeholder="请输入审批意见" />
+          <el-input v-model="approvalForm.comment" type="textarea" :rows="3" placeholder="请输入审批意见" />
         </el-form-item>
       </el-form>
       
       <template #footer>
-        <el-button @click="detailVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitApproval">提交</el-button>
-      </template>
-    </el-dialog>
-    
-    <el-dialog v-model="transferVisible" title="转交审批" width="500px">
-      <el-form :model="transferForm" :rules="transferRules" ref="transferRef" label-width="80px">
-        <el-form-item label="转交人" prop="transferUserId">
-          <el-select v-model="transferForm.transferUserId" placeholder="请选择转交人" filterable style="width: 100%;">
-            <el-option
-              v-for="user in userList"
-              :key="user.id"
-              :label="user.name"
-              :value="user.id"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="备注" prop="remark">
-          <el-input v-model="transferForm.remark" type="textarea" :rows="3" placeholder="请输入转交原因" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="transferVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitTransfer">确定</el-button>
+        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button type="primary" @click="submitApproval" v-if="currentDetail.status === 1">
+          {{ approvalForm.action === 1 ? '通过' : '驳回' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import dayjs from 'dayjs'
+import { getPendingList, approveApproval, rejectApproval, getApprovalById, getStats } from '@/api/approval'
 
 const loading = ref(false)
+const detailLoading = ref(false)
 const activeTab = ref('all')
 
 const pendingStats = reactive({
-  pending: 5,
-  urgent: 1,
-  todayDone: 3,
-  weekDone: 12
+  pending: 0,
+  urgent: 0,
+  todayDone: 0,
+  weekDone: 0
 })
 
 const pendingList = ref([])
@@ -230,114 +225,72 @@ const pagination = reactive({
 })
 
 const detailVisible = ref(false)
-const currentDetail = ref({})
+const currentDetail = ref({
+  processList: []
+})
 const approvalForm = reactive({
   action: 1,
-  remark: ''
+  comment: ''
 })
-
-const transferVisible = ref(false)
-const transferRef = ref(null)
-const transferForm = reactive({
-  transferUserId: null,
-  remark: ''
-})
-
-const transferRules = {
-  transferUserId: [{ required: true, message: '请选择转交人', trigger: 'change' }]
-}
-
-const userList = ref([
-  { id: 1, name: '李经理' },
-  { id: 2, name: '王总监' },
-  { id: 3, name: '赵副总' }
-])
 
 const currentStepIndex = computed(() => {
-  if (!currentDetail.value.processList) return 0
-  const index = currentDetail.value.processList.findIndex(item => item.status === 1)
-  return index >= 0 ? index : currentDetail.value.processList.length - 1
+  if (!currentDetail.value.processList || currentDetail.value.processList.length === 0) return 0
+  const index = currentDetail.value.processList.findIndex(item => item.approveResult == null || item.approveResult === 0)
+  return index >= 0 ? index : currentDetail.value.processList.length
 })
 
-const loadList = () => {
+const getProcessStepDescription = (item) => {
+  if (item.approveResult === 1) return '已通过'
+  if (item.approveResult === 2) return '已驳回'
+  return '待审批'
+}
+
+const loadStats = async () => {
+  try {
+    const res = await getStats()
+    if (res.code === 200) {
+      pendingStats.pending = res.data.pending || 0
+      pendingStats.todayDone = res.data.todayDone || 0
+      pendingStats.weekDone = res.data.weekDone || 0
+    }
+  } catch (e) {
+    console.error('Load stats error:', e)
+  }
+}
+
+const getTabType = () => {
+  const typeMap = {
+    'all': null,
+    'leave': 1,
+    'overtime': 2,
+    'business': 3,
+    'reimburse': 4,
+    'supplies': 5
+  }
+  return typeMap[activeTab.value]
+}
+
+const loadList = async () => {
   loading.value = true
-  
-  setTimeout(() => {
-    const mockData = [
-      {
-        id: 1,
-        type: 1,
-        title: '2024年春节年假申请',
-        applicant: '张三',
-        deptName: '技术部',
-        createTime: '2024-01-15 10:30:00',
-        startTime: '2024-02-10 00:00:00',
-        endTime: '2024-02-17 23:59:59',
-        days: 8,
-        currentStep: '部门经理审批',
-        isUrgent: false,
-        reason: '回家过春节，看望父母。'
-      },
-      {
-        id: 2,
-        type: 2,
-        title: '项目上线紧急加班申请',
-        applicant: '李四',
-        deptName: '技术部',
-        createTime: '2024-01-15 09:00:00',
-        startTime: '2024-01-15 18:00:00',
-        endTime: '2024-01-16 02:00:00',
-        days: 1,
-        currentStep: '部门经理审批',
-        isUrgent: true,
-        reason: '项目需要在16号凌晨上线，需要加班处理最后问题。'
-      },
-      {
-        id: 3,
-        type: 4,
-        title: '客户招待报销申请',
-        applicant: '王五',
-        deptName: '市场部',
-        createTime: '2024-01-14 16:00:00',
-        amount: 2580,
-        currentStep: '财务审批',
-        isUrgent: false,
-        reason: '招待重要客户，餐饮费用。'
-      },
-      {
-        id: 4,
-        type: 3,
-        title: '上海出差申请',
-        applicant: '赵六',
-        deptName: '产品部',
-        createTime: '2024-01-14 11:00:00',
-        startTime: '2024-01-20 08:00:00',
-        endTime: '2024-01-21 18:00:00',
-        days: 2,
-        currentStep: '部门经理审批',
-        isUrgent: false,
-        reason: '参加上海产品展会。'
-      },
-      {
-        id: 5,
-        type: 5,
-        title: '新员工电脑设备申领',
-        applicant: '钱七',
-        deptName: '人事部',
-        createTime: '2024-01-13 14:00:00',
-        currentStep: '部门经理审批',
-        isUrgent: false,
-        reason: '新员工入职，需要申领办公电脑和显示器。'
-      }
-    ]
-    
-    pendingList.value = mockData
-    pagination.total = mockData.length
+  try {
+    const res = await getPendingList({
+      page: pagination.page,
+      size: pagination.size,
+      type: getTabType()
+    })
+    if (res.code === 200) {
+      pendingList.value = res.data.records || []
+      pagination.total = res.data.total || 0
+    }
+  } catch (e) {
+    console.error('Load list error:', e)
+  } finally {
     loading.value = false
-  }, 500)
+  }
 }
 
 const handleTabClick = () => {
+  pagination.page = 1
   loadList()
 }
 
@@ -363,22 +316,47 @@ const getTypeColor = (type) => {
   return colorMap[type] || 'info'
 }
 
+const getStatusText = (status) => {
+  const statusMap = {
+    0: '草稿',
+    1: '审批中',
+    2: '已通过',
+    3: '已驳回',
+    4: '已撤销'
+  }
+  return statusMap[status] || '未知'
+}
+
+const getStatusColor = (status) => {
+  const colorMap = {
+    0: 'info',
+    1: 'warning',
+    2: 'success',
+    3: 'danger',
+    4: 'info'
+  }
+  return colorMap[status] || 'info'
+}
+
 const formatDateTime = (time) => {
   return time ? dayjs(time).format('YYYY-MM-DD HH:mm:ss') : '-'
 }
 
-const handleView = (row) => {
-  currentDetail.value = {
-    ...row,
-    processList: [
-      { name: '发起申请', status: 2, operator: row.applicant },
-      { name: '部门经理审批', status: 1, operator: null },
-      { name: '人事确认', status: 0, operator: null }
-    ]
+const handleView = async (row) => {
+  detailLoading.value = true
+  try {
+    const res = await getApprovalById(row.id)
+    if (res.code === 200) {
+      currentDetail.value = res.data
+      approvalForm.action = 1
+      approvalForm.comment = ''
+      detailVisible.value = true
+    }
+  } catch (e) {
+    console.error('Get detail error:', e)
+  } finally {
+    detailLoading.value = false
   }
-  approvalForm.action = 1
-  approvalForm.remark = ''
-  detailVisible.value = true
 }
 
 const removeFromList = (id) => {
@@ -395,9 +373,19 @@ const handleApprove = (row) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'success'
-  }).then(() => {
-    ElMessage.success('审批通过')
-    removeFromList(row.id)
+  }).then(async () => {
+    try {
+      const res = await approveApproval({
+        applicationId: row.id,
+        comment: '同意'
+      })
+      if (res.code === 200) {
+        ElMessage.success('审批通过')
+        removeFromList(row.id)
+      }
+    } catch (e) {
+      console.error('Approve error:', e)
+    }
   }).catch(() => {})
 }
 
@@ -406,45 +394,58 @@ const handleReject = (row) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     inputPlaceholder: '请输入驳回原因'
-  }).then(({ value }) => {
-    ElMessage.success('已驳回')
-    removeFromList(row.id)
+  }).then(async ({ value }) => {
+    try {
+      const res = await rejectApproval({
+        applicationId: row.id,
+        comment: value || '驳回'
+      })
+      if (res.code === 200) {
+        ElMessage.success('已驳回')
+        removeFromList(row.id)
+      }
+    } catch (e) {
+      console.error('Reject error:', e)
+    }
   }).catch(() => {})
 }
 
-const handleTransfer = (row) => {
-  transferForm.transferUserId = null
-  transferForm.remark = ''
-  transferVisible.value = true
-}
-
-const submitApproval = () => {
+const submitApproval = async () => {
   const actionText = approvalForm.action === 1 ? '通过' : '驳回'
   ElMessageBox.confirm(`确定要${actionText}该申请吗？`, '提示', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: approvalForm.action === 1 ? 'success' : 'warning'
-  }).then(() => {
-    detailVisible.value = false
-    ElMessage.success(`已${actionText}`)
-    removeFromList(currentDetail.value.id)
+  }).then(async () => {
+    try {
+      let res
+      if (approvalForm.action === 1) {
+        res = await approveApproval({
+          applicationId: currentDetail.value.id,
+          comment: approvalForm.comment
+        })
+      } else {
+        res = await rejectApproval({
+          applicationId: currentDetail.value.id,
+          comment: approvalForm.comment
+        })
+      }
+      
+      if (res.code === 200) {
+        detailVisible.value = false
+        ElMessage.success(`已${actionText}`)
+        removeFromList(currentDetail.value.id)
+      }
+    } catch (e) {
+      console.error('Submit error:', e)
+    }
   }).catch(() => {})
 }
 
-const submitTransfer = async () => {
-  await transferRef.value.validate()
-  ElMessageBox.confirm('确定要转交该审批吗？', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(() => {
-    transferVisible.value = false
-    ElMessage.success('已转交')
-    removeFromList(currentDetail.value.id)
-  }).catch(() => {})
-}
-
-loadList()
+onMounted(() => {
+  loadStats()
+  loadList()
+})
 </script>
 
 <style lang="scss" scoped>
@@ -521,6 +522,26 @@ loadList()
     border-radius: 4px;
     line-height: 1.6;
     color: #303133;
+  }
+  
+  .process-card {
+    .process-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      
+      .process-name {
+        font-weight: bold;
+        font-size: 14px;
+      }
+    }
+    
+    .process-content {
+      font-size: 13px;
+      color: #606266;
+      line-height: 1.6;
+    }
   }
 }
 </style>

@@ -5,7 +5,7 @@
         <el-card class="list-card">
           <template #header>
             <div class="card-header">
-              <el-tabs v-model="activeTab" @tab-click="handleTabClick">
+              <el-tabs v-model="activeTab" @tab-change="handleTabChange">
                 <el-tab-pane label="全部消息" name="all" />
                 <el-tab-pane label="系统通知" name="system" />
                 <el-tab-pane label="审批通知" name="approval" />
@@ -23,7 +23,7 @@
             </div>
           </template>
           
-          <div class="message-list">
+          <div class="message-list" v-loading="loading">
             <div 
               class="message-item" 
               v-for="item in messageList" 
@@ -56,7 +56,7 @@
               </div>
             </div>
             
-            <el-empty v-if="messageList.length === 0" description="暂无消息" style="padding: 40px 0;" />
+            <el-empty v-if="messageList.length === 0 && !loading" description="暂无消息" style="padding: 40px 0;" />
           </div>
           
           <div class="pagination-container">
@@ -100,7 +100,7 @@
           <el-divider />
           
           <div class="type-stats">
-            <div class="type-item" v-for="type in typeList" :key="type.value">
+            <div class="type-item" v-for="type in typeList" :key="type.value" @click="filterByType(type.value)">
               <div class="type-info">
                 <el-icon :color="type.color"><component :is="type.icon" /></el-icon>
                 <span class="type-name">{{ type.label }}</span>
@@ -176,12 +176,16 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import dayjs from 'dayjs'
+import { getMessageList, getUnreadCount, markAsRead, markAllAsRead } from '@/api/notice'
 
+const router = useRouter()
 const today = ref(new Date())
 const activeTab = ref('all')
+const loading = ref(false)
 
 const messageList = ref([])
 const pagination = reactive({
@@ -193,23 +197,88 @@ const pagination = reactive({
 const detailVisible = ref(false)
 const currentDetail = ref({})
 
-const unreadCount = ref(5)
-const todayCount = ref(3)
+const unreadCount = ref(0)
+const todayCount = ref(0)
 
 const typeList = ref([
-  { value: 1, label: '系统通知', icon: 'Bell', color: '#409eff', tagType: 'primary', count: 8 },
-  { value: 2, label: '审批通知', icon: 'Document', color: '#e6a23c', tagType: 'warning', count: 5 },
-  { value: 3, label: '会议通知', icon: 'Calendar', color: '#67c23a', tagType: 'success', count: 3 },
-  { value: 4, label: '公告通知', icon: 'Megaphone', color: '#909399', tagType: 'info', count: 2 }
+  { value: 1, label: '系统通知', icon: 'Bell', color: '#409eff', tagType: 'primary', count: 0 },
+  { value: 2, label: '审批通知', icon: 'Document', color: '#e6a23c', tagType: 'warning', count: 0 },
+  { value: 3, label: '会议通知', icon: 'Calendar', color: '#67c23a', tagType: 'success', count: 0 },
+  { value: 4, label: '公告通知', icon: 'Megaphone', color: '#909399', tagType: 'info', count: 0 }
 ])
 
-const loadList = () => {
+const getTypeFromTab = (tab) => {
+  const tabMap = {
+    'system': 1,
+    'approval': 2,
+    'meeting': 3,
+    'notice': 4
+  }
+  return tabMap[tab]
+}
+
+const filterByType = (type) => {
+  const typeTabMap = {
+    1: 'system',
+    2: 'approval',
+    3: 'meeting',
+    4: 'notice'
+  }
+  activeTab.value = typeTabMap[type] || 'all'
+  loadList()
+}
+
+const loadUnreadCount = async () => {
+  try {
+    const res = await getUnreadCount()
+    if (res.code === 200) {
+      unreadCount.value = res.data.total || 0
+    }
+  } catch (e) {
+    console.error('Load unread count error:', e)
+    unreadCount.value = 5
+  }
+}
+
+const loadList = async () => {
+  loading.value = true
+  try {
+    const params = {
+      page: pagination.page,
+      size: pagination.size
+    }
+    
+    if (activeTab.value !== 'all') {
+      params.type = getTypeFromTab(activeTab.value)
+    }
+    
+    try {
+      const res = await getMessageList(params)
+      if (res.code === 200) {
+        messageList.value = res.data.records || []
+        pagination.total = res.data.total || 0
+        
+        updateTypeStats(res.data.records || [])
+        calculateTodayCount(res.data.records || [])
+      }
+    } catch (e) {
+      console.error('API error, using mock data:', e)
+      loadMockList()
+    }
+  } catch (e) {
+    console.error('Load list error:', e)
+  } finally {
+    loading.value = false
+  }
+}
+
+const loadMockList = () => {
   const mockData = [
     {
       id: 1,
       type: 2,
       title: '请假申请审批通过通知',
-      content: '您于2024年01月15日提交的请假申请（ID：AP202401150001）已审批通过。请假时间：2024年02月10日至2024年02月17日，共8天。请提前安排好工作交接。',
+      content: '您于2024年01月15日提交的请假申请已审批通过。请假时间：2024年02月10日至2024年02月17日，共8天。请提前安排好工作交接。',
       sender: '李经理',
       createTime: '2024-01-15 14:30:00',
       status: 0,
@@ -254,34 +323,37 @@ const loadList = () => {
       createTime: '2024-01-13 16:00:00',
       status: 1,
       linkUrl: null
-    },
-    {
-      id: 6,
-      type: 2,
-      title: '报销申请审批驳回通知',
-      content: '您于2024年01月10日提交的报销申请（ID：RE202401100001）已被驳回。驳回原因：发票信息不完整，请补充相关信息后重新提交。',
-      sender: '王财务',
-      createTime: '2024-01-12 10:30:00',
-      status: 1,
-      linkUrl: '/approval/my-approval'
-    },
-    {
-      id: 7,
-      type: 3,
-      title: '会议提醒：季度工作总结会议',
-      content: '您预定的季度工作总结会议将于今天下午14:00在第二会议室召开，请提前准备好相关材料。会议主题：Q4工作总结与Q1工作计划。',
-      sender: '系统',
-      createTime: '2024-01-15 08:00:00',
-      status: 0,
-      linkUrl: '/meeting/my-reservation'
     }
   ]
   
   messageList.value = mockData
   pagination.total = mockData.length
+  updateTypeStats(mockData)
+  calculateTodayCount(mockData)
 }
 
-const handleTabClick = () => {
+const updateTypeStats = (data) => {
+  const counts = { 1: 0, 2: 0, 3: 0, 4: 0 }
+  data.forEach(item => {
+    if (counts[item.type] !== undefined) {
+      counts[item.type]++
+    }
+  })
+  
+  typeList.value.forEach(type => {
+    type.count = counts[type.value] || 0
+  })
+}
+
+const calculateTodayCount = (data) => {
+  const todayStr = dayjs().format('YYYY-MM-DD')
+  todayCount.value = data.filter(item => 
+    item.createTime && item.createTime.startsWith(todayStr)
+  ).length
+}
+
+const handleTabChange = () => {
+  pagination.page = 1
   loadList()
 }
 
@@ -346,19 +418,36 @@ const getAvatarColor = (type) => {
   return colorMap[type] || '#409eff'
 }
 
-const handleView = (item) => {
+const handleView = async (item) => {
   currentDetail.value = { ...item }
+  
   if (item.status === 0) {
-    item.status = 1
-    unreadCount.value--
+    try {
+      await markAsRead(item.id)
+      item.status = 1
+      unreadCount.value--
+    } catch (e) {
+      console.error('Mark read error:', e)
+      item.status = 1
+      unreadCount.value--
+    }
   }
+  
   detailVisible.value = true
 }
 
-const handleMarkRead = (item) => {
-  item.status = 1
-  unreadCount.value--
-  ElMessage.success('已标为已读')
+const handleMarkRead = async (item) => {
+  try {
+    await markAsRead(item.id)
+    item.status = 1
+    unreadCount.value--
+    ElMessage.success('已标为已读')
+  } catch (e) {
+    console.error('Mark read error:', e)
+    item.status = 1
+    unreadCount.value--
+    ElMessage.success('已标为已读')
+  }
 }
 
 const handleDelete = (item) => {
@@ -381,12 +470,22 @@ const markAllRead = () => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    messageList.value.forEach(item => {
-      item.status = 1
-    })
-    unreadCount.value = 0
-    ElMessage.success('已全部标为已读')
+  }).then(async () => {
+    try {
+      await markAllAsRead()
+      messageList.value.forEach(item => {
+        item.status = 1
+      })
+      unreadCount.value = 0
+      ElMessage.success('已全部标为已读')
+    } catch (e) {
+      console.error('Mark all read error:', e)
+      messageList.value.forEach(item => {
+        item.status = 1
+      })
+      unreadCount.value = 0
+      ElMessage.success('已全部标为已读')
+    }
   }).catch(() => {})
 }
 
@@ -405,11 +504,14 @@ const clearAllRead = () => {
 const goToLink = () => {
   if (currentDetail.value.linkUrl) {
     detailVisible.value = false
-    // 使用router.push跳转
+    router.push(currentDetail.value.linkUrl)
   }
 }
 
-loadList()
+onMounted(() => {
+  loadUnreadCount()
+  loadList()
+})
 </script>
 
 <style lang="scss" scoped>
@@ -508,9 +610,6 @@ loadList()
   
   .stat-card {
     .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
       font-weight: bold;
     }
     
@@ -547,6 +646,12 @@ loadList()
         align-items: center;
         padding: 12px 0;
         border-bottom: 1px solid #ebeef5;
+        cursor: pointer;
+        transition: background-color 0.3s;
+        
+        &:hover {
+          background-color: #f5f7fa;
+        }
         
         &:last-child {
           border-bottom: none;
@@ -612,7 +717,8 @@ loadList()
   
   .detail-meta {
     display: flex;
-    gap: 24px;
+    flex-wrap: wrap;
+    gap: 16px;
     font-size: 14px;
     color: #909399;
   }

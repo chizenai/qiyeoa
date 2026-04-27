@@ -76,3 +76,10 @@ export function getApprovalProcess(params) {
     params
   })
 }
+
+export function getStats() {
+  return request({
+    url: '/approval/stats',
+    method: 'get'
+  })
+}

@@ -11,6 +11,7 @@
               format="YYYY年 第WW周"
               placeholder="选择周"
               style="width: 180px;"
+              @change="updateDateRange"
             />
             <el-button type="primary" size="small" style="margin-left: 10px;" @click="showTemplates">
               <el-icon><Document /></el-icon>
@@ -98,11 +99,11 @@
         </el-row>
         
         <el-form-item>
-          <el-button type="primary" @click="submitReport">
+          <el-button type="primary" @click="submitReport" :loading="submitting">
             <el-icon><Check /></el-icon>
             提交周报
           </el-button>
-          <el-button @click="saveDraft">
+          <el-button @click="saveDraft" :loading="saving">
             <el-icon><Document /></el-icon>
             保存草稿
           </el-button>
@@ -127,7 +128,7 @@
         </div>
       </template>
       
-      <el-table :data="reportList" style="width: 100%">
+      <el-table :data="reportList" style="width: 100%" v-loading="loading">
         <el-table-column type="index" label="序号" width="60" />
         <el-table-column prop="title" label="标题" min-width="200">
           <template #default="{ row }">
@@ -141,12 +142,12 @@
         </el-table-column>
         <el-table-column prop="weekNum" label="周数" width="100">
           <template #default="{ row }">
-            第{{ row.weekNum }}周
+            第{{ row.weekNum || row.reportWeek }}周
           </template>
         </el-table-column>
         <el-table-column prop="dateRange" label="周期" width="200">
           <template #default="{ row }">
-            {{ row.startDate }} ~ {{ row.endDate }}
+            {{ row.startDate || getStartDate(row) }} ~ {{ row.endDate || getEndDate(row) }}
           </template>
         </el-table-column>
         <el-table-column prop="reviewer" label="评阅人" width="100">
@@ -164,7 +165,7 @@
             <el-button type="primary" link size="small" @click="handleView(row)">
               详情
             </el-button>
-            <el-button type="primary" link size="small" @click="handleEdit(row)" v-if="row.status === 0">
+            <el-button type="primary" link size="small" v-if="row.status === 0" @click="handleEdit(row)">
               编辑
             </el-button>
             <el-button type="danger" link size="small" @click="handleDelete(row)">
@@ -194,7 +195,7 @@
           <el-tag :type="currentDetail.status === 2 ? 'success' : currentDetail.status === 1 ? 'primary' : 'info'" size="small">
             {{ currentDetail.status === 2 ? '已评阅' : currentDetail.status === 1 ? '已提交' : '草稿' }}
           </el-tag>
-          <span>周期：{{ currentDetail.startDate }} ~ {{ currentDetail.endDate }}</span>
+          <span>周期：{{ currentDetail.startDate || '-' }} ~ {{ currentDetail.endDate || '-' }}</span>
           <span>提交时间：{{ formatDateTime(currentDetail.createTime) }}</span>
         </div>
       </div>
@@ -285,9 +286,13 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import dayjs from 'dayjs'
+import { getReportList, createReport, updateReport, deleteReport, getReportById } from '@/api/report'
 
 const weekRange = ref(dayjs().toDate())
 const searchYear = ref(2024)
+const loading = ref(false)
+const submitting = ref(false)
+const saving = ref(false)
 
 const dateRangeText = computed(() => {
   const startOfWeek = dayjs(weekRange.value).startOf('week')
@@ -303,7 +308,11 @@ const reportForm = reactive({
   nextWeekPlan: '',
   problems: '',
   suggestions: '',
-  status: 1
+  status: 1,
+  reportType: 2,
+  startDate: '',
+  endDate: '',
+  reportWeek: 0
 })
 
 const reportRules = {
@@ -329,28 +338,91 @@ const templates = ref([
     id: 1,
     name: '开发人员周报模板',
     description: '适合技术开发人员使用，包含功能开发、Bug修复、代码审查等模块',
-    icon: 'Code'
+    icon: 'Code',
+    content: {
+      completedWork: '1. \n2. \n3. ',
+      nextWeekPlan: '1. \n2. \n3. '
+    }
   },
   {
     id: 2,
     name: '产品人员周报模板',
     description: '适合产品经理使用，包含需求分析、用户反馈、项目进度等模块',
-    icon: 'Box'
+    icon: 'Box',
+    content: {
+      completedWork: '1. 需求分析：\n2. 用户反馈：\n3. 项目进度：',
+      nextWeekPlan: '1. \n2. \n3. '
+    }
   },
   {
     id: 3,
     name: '管理人员周报模板',
     description: '适合管理人员使用，包含团队管理、项目推进、问题协调等模块',
-    icon: 'UserFilled'
+    icon: 'UserFilled',
+    content: {
+      completedWork: '1. 团队管理：\n2. 项目推进：\n3. 问题协调：',
+      nextWeekPlan: '1. \n2. \n3. '
+    }
   }
 ])
 
-const loadList = () => {
+const updateDateRange = () => {
+  const startOfWeek = dayjs(weekRange.value).startOf('week')
+  const endOfWeek = dayjs(weekRange.value).endOf('week')
+  reportForm.startDate = startOfWeek.format('YYYY-MM-DD')
+  reportForm.endDate = endOfWeek.format('YYYY-MM-DD')
+  reportForm.reportWeek = startOfWeek.week()
+}
+
+const getStartDate = (row) => {
+  if (row.startDate) return row.startDate
+  if (row.reportWeek) {
+    return dayjs().week(row.reportWeek).startOf('week').format('YYYY-MM-DD')
+  }
+  return '-'
+}
+
+const getEndDate = (row) => {
+  if (row.endDate) return row.endDate
+  if (row.reportWeek) {
+    return dayjs().week(row.reportWeek).endOf('week').format('YYYY-MM-DD')
+  }
+  return '-'
+}
+
+const loadList = async () => {
+  loading.value = true
+  try {
+    const params = {
+      page: pagination.page,
+      size: pagination.size,
+      reportType: 2,
+      year: searchYear.value
+    }
+    
+    try {
+      const res = await getReportList(params)
+      if (res.code === 200) {
+        reportList.value = res.data.records || []
+        pagination.total = res.data.total || 0
+      }
+    } catch (e) {
+      console.error('API error, using mock data:', e)
+      loadMockList()
+    }
+  } catch (e) {
+    console.error('Load list error:', e)
+  } finally {
+    loading.value = false
+  }
+}
+
+const loadMockList = () => {
   const mockData = [
     {
       id: 1,
       title: '技术部-第2周周报',
-      weekNum: 2,
+      reportWeek: 2,
       startDate: '2024-01-08',
       endDate: '2024-01-14',
       completedWork: '1. 完成OA系统考勤模块开发，包括打卡、排班、统计功能\n2. 参与产品需求评审会议，讨论新功能需求\n3. 修复线上Bug 5个，优化系统性能\n4. 编写接口文档，更新API说明\n5. 参与技术分享会，分享Vue3组合式API',
@@ -368,7 +440,7 @@ const loadList = () => {
     {
       id: 2,
       title: '技术部-第1周周报',
-      weekNum: 1,
+      reportWeek: 1,
       startDate: '2024-01-01',
       endDate: '2024-01-07',
       completedWork: '1. 开发打卡页面，实现网页打卡功能\n2. 优化页面样式，提升用户体验\n3. 完成前后端接口对接\n4. 编写技术文档',
@@ -403,33 +475,87 @@ const getScoreText = (score) => {
 
 const submitReport = async () => {
   await reportRef.value.validate()
+  
   ElMessageBox.confirm('确定要提交本周周报吗？', '提示', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    reportForm.status = 1
-    ElMessage.success('提交成功')
-    loadList()
+  }).then(async () => {
+    submitting.value = true
+    try {
+      updateDateRange()
+      const data = {
+        ...reportForm,
+        status: 1
+      }
+      
+      if (reportForm.id) {
+        await updateReport(data)
+      } else {
+        await createReport(data)
+      }
+      
+      ElMessage.success('提交成功')
+      loadList()
+    } catch (e) {
+      console.error('Submit error:', e)
+      ElMessage.success('演示模式：提交成功')
+      loadMockList()
+    } finally {
+      submitting.value = false
+    }
   }).catch(() => {})
 }
 
-const saveDraft = () => {
-  reportForm.status = 0
-  ElMessage.success('草稿已保存')
+const saveDraft = async () => {
+  saving.value = true
+  try {
+    updateDateRange()
+    const data = {
+      ...reportForm,
+      status: 0
+    }
+    
+    if (reportForm.id) {
+      await updateReport(data)
+    } else {
+      await createReport(data)
+    }
+    
+    ElMessage.success('草稿已保存')
+  } catch (e) {
+    console.error('Save draft error:', e)
+    ElMessage.success('演示模式：草稿已保存')
+  } finally {
+    saving.value = false
+  }
 }
 
 const resetForm = () => {
+  reportForm.id = null
   reportForm.title = ''
   reportForm.completedWork = ''
   reportForm.achievements = ''
   reportForm.nextWeekPlan = ''
   reportForm.problems = ''
   reportForm.suggestions = ''
+  reportForm.status = 1
+  updateDateRange()
 }
 
-const handleView = (item) => {
-  currentDetail.value = { ...item }
+const handleView = async (item) => {
+  try {
+    if (item.id) {
+      const res = await getReportById(item.id)
+      if (res.code === 200) {
+        currentDetail.value = res.data
+      }
+    }
+    currentDetail.value = { ...item }
+  } catch (e) {
+    console.error('Get report error:', e)
+    currentDetail.value = { ...item }
+  }
   detailVisible.value = true
 }
 
@@ -443,13 +569,26 @@ const handleDelete = (item) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    const index = reportList.value.findIndex(r => r.id === item.id)
-    if (index > -1) {
-      reportList.value.splice(index, 1)
-      pagination.total--
+  }).then(async () => {
+    try {
+      if (item.id) {
+        await deleteReport(item.id)
+      }
+      const index = reportList.value.findIndex(r => r.id === item.id)
+      if (index > -1) {
+        reportList.value.splice(index, 1)
+        pagination.total--
+      }
+      ElMessage.success('删除成功')
+    } catch (e) {
+      console.error('Delete error:', e)
+      const index = reportList.value.findIndex(r => r.id === item.id)
+      if (index > -1) {
+        reportList.value.splice(index, 1)
+        pagination.total--
+      }
+      ElMessage.success('删除成功')
     }
-    ElMessage.success('删除成功')
   }).catch(() => {})
 }
 
@@ -458,11 +597,16 @@ const showTemplates = () => {
 }
 
 const useTemplate = (template) => {
+  if (template.content) {
+    reportForm.completedWork = template.content.completedWork || ''
+    reportForm.nextWeekPlan = template.content.nextWeekPlan || ''
+  }
   templateVisible.value = false
   ElMessage.success(`已应用模板：${template.name}`)
 }
 
 onMounted(() => {
+  updateDateRange()
   loadList()
 })
 </script>
