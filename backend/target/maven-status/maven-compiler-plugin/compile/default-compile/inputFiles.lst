@@ -16,6 +16,8 @@ D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\ApprovalApp
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\ApprovalProcess.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\controller\ApprovalController.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\KnowledgeMapper.java
+D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\controller\PositionController.java
+D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\DeptMapper.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\Dept.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\config\GlobalExceptionHandler.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\ApprovalExpense.java
@@ -24,11 +26,13 @@ D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\service\impl\UserS
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\controller\MessageController.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\WorkReport.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\DocumentShareMapper.java
+D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\Position.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\ApprovalExpenseMapper.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\DocumentFolder.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\ApprovalProcessMapper.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\DocumentMapper.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\config\DataInitializer.java
+D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\RoleMapper.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\common\JwtUtils.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\ApprovalTravelMapper.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\UserMapper.java
@@ -43,6 +47,7 @@ D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\ApprovalSup
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\ApprovalNode.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\controller\NoticeController.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\ApprovalSupply.java
+D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\controller\DeptController.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\BaseEntity.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\KnowledgeFAQMapper.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\LoginFailRecord.java
@@ -55,11 +60,13 @@ D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\DocumentSha
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\Captcha.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\User.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\ApprovalNodeMapper.java
+D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\controller\RoleController.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\controller\UserController.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\CaptchaMapper.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\QiyeOaApplication.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\config\MybatisPlusConfig.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\ApprovalApplicationMapper.java
+D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\mapper\PositionMapper.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\ApprovalOvertime.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\entity\ApprovalLeave.java
 D:\xm\新建文件夹\qiyeoa\backend\src\main\java\com\qiyeoa\controller\CaptchaController.java
