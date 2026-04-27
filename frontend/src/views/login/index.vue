@@ -194,10 +194,8 @@ onMounted(() => {
     loginFailCount.value = parseInt(savedFailCount)
   }
   
-  if (savedShowCaptcha === 'true' || loginFailCount.value >= 3) {
-    showCaptcha.value = true
-    refreshCaptcha()
-  }
+  showCaptcha.value = true
+  refreshCaptcha()
 })
 
 watch(showCaptcha, (newVal) => {

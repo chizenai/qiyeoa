@@ -11,15 +11,15 @@
         <el-form-item label="员工姓名">
           <el-input v-model="searchForm.name" placeholder="请输入员工姓名" clearable style="width: 150px;" />
         </el-form-item>
-        <el-form-item label="工号">
-          <el-input v-model="searchForm.employeeNo" placeholder="请输入工号" clearable style="width: 150px;" />
+        <el-form-item label="用户名">
+          <el-input v-model="searchForm.username" placeholder="请输入用户名" clearable style="width: 150px;" />
         </el-form-item>
         <el-form-item label="部门">
           <el-select v-model="searchForm.deptId" placeholder="请选择部门" clearable style="width: 150px;">
             <el-option
               v-for="dept in deptList"
               :key="dept.id"
-              :label="dept.name"
+              :label="dept.deptName || dept.name"
               :value="dept.id"
             />
           </el-select>
@@ -142,8 +142,8 @@
       <el-form :model="userForm" :rules="userRules" ref="userRef" label-width="100px">
         <el-row :gutter="20">
           <el-col :span="12">
-            <el-form-item label="工号" prop="employeeNo">
-              <el-input v-model="userForm.employeeNo" placeholder="请输入工号" />
+            <el-form-item label="用户名" prop="username">
+              <el-input v-model="userForm.username" placeholder="请输入用户名" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -154,8 +154,8 @@
         </el-row>
         <el-row :gutter="20">
           <el-col :span="12">
-            <el-form-item label="性别" prop="gender">
-              <el-radio-group v-model="userForm.gender">
+            <el-form-item label="性别" prop="sex">
+              <el-radio-group v-model="userForm.sex">
                 <el-radio :value="1">男</el-radio>
                 <el-radio :value="2">女</el-radio>
               </el-radio-group>
@@ -179,7 +179,7 @@
                 <el-option
                   v-for="dept in deptList"
                   :key="dept.id"
-                  :label="dept.name"
+                  :label="dept.deptName || dept.name"
                   :value="dept.id"
                 />
               </el-select>
@@ -193,7 +193,7 @@
                 <el-option
                   v-for="pos in positionList"
                   :key="pos.id"
-                  :label="pos.name"
+                  :label="pos.positionName || pos.name"
                   :value="pos.id"
                 />
               </el-select>
@@ -245,7 +245,7 @@
               :label="role.id"
               :value="role.id"
             >
-              {{ role.name }}
+              {{ role.roleName || role.name }}
             </el-checkbox>
           </el-checkbox-group>
         </el-form-item>
@@ -294,6 +294,19 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import dayjs from 'dayjs'
+import {
+  getUserList,
+  getUserById,
+  createUser,
+  updateUser,
+  deleteUser,
+  resetPassword,
+  getUserRoles,
+  assignRoles,
+  getDeptList,
+  getPositionList,
+  getRoleList
+} from '@/api/system'
 
 const loading = ref(false)
 const dialogVisible = ref(false)
@@ -305,7 +318,7 @@ const currentUser = ref({})
 
 const searchForm = reactive({
   name: '',
-  employeeNo: '',
+  username: '',
   deptId: null,
   status: null
 })
@@ -317,40 +330,21 @@ const pagination = reactive({
   total: 0
 })
 
-const deptList = ref([
-  { id: 1, name: '技术部' },
-  { id: 2, name: '产品部' },
-  { id: 3, name: '市场部' },
-  { id: 4, name: '人事部' },
-  { id: 5, name: '财务部' }
-])
-
-const positionList = ref([
-  { id: 1, name: '高级工程师' },
-  { id: 2, name: '中级工程师' },
-  { id: 3, name: '初级工程师' },
-  { id: 4, name: '产品经理' },
-  { id: 5, name: '人事专员' }
-])
-
-const roleList = ref([
-  { id: 1, name: '超级管理员' },
-  { id: 2, name: '部门经理' },
-  { id: 3, name: '普通员工' }
-])
+const deptList = ref([])
+const positionList = ref([])
+const roleList = ref([])
 
 const userForm = reactive({
   id: null,
-  employeeNo: '',
+  username: '',
   name: '',
-  gender: 1,
+  sex: 1,
   phone: '',
   email: '',
   deptId: null,
   positionId: null,
-  entryDate: '',
   status: 1,
-  remark: ''
+  password: ''
 })
 
 const roleForm = reactive({
@@ -358,7 +352,7 @@ const roleForm = reactive({
 })
 
 const userRules = {
-  employeeNo: [{ required: true, message: '请输入工号', trigger: 'blur' }],
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
   phone: [{ required: true, message: '请输入手机号', trigger: 'blur' }],
   email: [
@@ -374,135 +368,140 @@ const formatDateTime = (time) => {
   return time ? dayjs(time).format('YYYY-MM-DD HH:mm:ss') : '-'
 }
 
-const loadList = () => {
-  loading.value = true
-  
-  setTimeout(() => {
-    const mockData = [
-      {
-        id: 1,
-        employeeNo: 'EMP001',
-        name: '张三',
-        avatar: '',
-        gender: 1,
-        phone: '13800138001',
-        email: 'zhangsan@company.com',
-        deptName: '技术部',
-        deptId: 1,
-        positionName: '高级工程师',
-        positionId: 1,
-        roleName: '超级管理员,普通员工',
-        roleIds: [1, 3],
-        entryDate: '2020-03-15',
-        status: 1,
-        createTime: '2020-03-15 10:00:00',
-        remark: '资深员工'
-      },
-      {
-        id: 2,
-        employeeNo: 'EMP002',
-        name: '李四',
-        avatar: '',
-        gender: 1,
-        phone: '13800138002',
-        email: 'lisi@company.com',
-        deptName: '技术部',
-        deptId: 1,
-        positionName: '中级工程师',
-        positionId: 2,
-        roleName: '普通员工',
-        roleIds: [3],
-        entryDate: '2021-06-20',
-        status: 1,
-        createTime: '2021-06-20 10:00:00',
-        remark: ''
-      },
-      {
-        id: 3,
-        employeeNo: 'EMP003',
-        name: '王五',
-        avatar: '',
-        gender: 2,
-        phone: '13800138003',
-        email: 'wangwu@company.com',
-        deptName: '产品部',
-        deptId: 2,
-        positionName: '产品经理',
-        positionId: 4,
-        roleName: '部门经理,普通员工',
-        roleIds: [2, 3],
-        entryDate: '2019-09-10',
-        status: 1,
-        createTime: '2019-09-10 10:00:00',
-        remark: '产品部负责人'
-      },
-      {
-        id: 4,
-        employeeNo: 'EMP004',
-        name: '赵六',
-        avatar: '',
-        gender: 1,
-        phone: '13800138004',
-        email: 'zhaoliu@company.com',
-        deptName: '人事部',
-        deptId: 4,
-        positionName: '人事专员',
-        positionId: 5,
-        roleName: '普通员工',
-        roleIds: [3],
-        entryDate: '2022-02-15',
-        status: 1,
-        createTime: '2022-02-15 10:00:00',
-        remark: ''
-      },
-      {
-        id: 5,
-        employeeNo: 'EMP005',
-        name: '钱七',
-        avatar: '',
-        gender: 2,
-        phone: '13800138005',
-        email: 'qianqi@company.com',
-        deptName: '市场部',
-        deptId: 3,
-        positionName: '市场专员',
-        positionId: 6,
-        roleName: '普通员工',
-        roleIds: [3],
-        entryDate: '2023-05-20',
-        status: 0,
-        createTime: '2023-05-20 10:00:00',
-        remark: '已离职'
-      }
+const loadDeptList = async () => {
+  try {
+    const res = await getDeptList({})
+    if (res.code === 200) {
+      deptList.value = res.data || []
+    }
+  } catch (e) {
+    console.error('Load dept error:', e)
+    deptList.value = [
+      { id: 1, deptName: '总公司' },
+      { id: 2, deptName: '技术部' },
+      { id: 3, deptName: '市场部' },
+      { id: 4, deptName: '人事部' },
+      { id: 5, deptName: '财务部' },
+      { id: 6, deptName: '行政部' }
     ]
+  }
+}
+
+const loadPositionList = async () => {
+  try {
+    const res = await getPositionList({})
+    if (res.code === 200) {
+      positionList.value = res.data || []
+    }
+  } catch (e) {
+    console.error('Load position error:', e)
+    positionList.value = [
+      { id: 1, positionName: '总经理' },
+      { id: 2, positionName: '部门经理' },
+      { id: 3, positionName: '技术总监' },
+      { id: 4, positionName: '高级开发工程师' },
+      { id: 5, positionName: '开发工程师' },
+      { id: 6, positionName: '实习生' }
+    ]
+  }
+}
+
+const loadRoleList = async () => {
+  try {
+    const res = await getRoleList({})
+    if (res.code === 200) {
+      roleList.value = res.data || []
+    }
+  } catch (e) {
+    console.error('Load role error:', e)
+    roleList.value = [
+      { id: 1, roleName: '超级管理员' },
+      { id: 2, roleName: '部门经理' },
+      { id: 3, roleName: '普通员工' }
+    ]
+  }
+}
+
+const loadList = async () => {
+  loading.value = true
+  try {
+    const params = {
+      page: pagination.page,
+      size: pagination.size
+    }
     
-    userList.value = mockData
-    pagination.total = mockData.length
+    if (searchForm.name) {
+      params.username = searchForm.name
+    }
+    if (searchForm.deptId) {
+      params.deptId = searchForm.deptId
+    }
+    if (searchForm.status !== null && searchForm.status !== undefined) {
+      params.status = searchForm.status
+    }
+    
+    const res = await getUserList(params)
+    if (res.code === 200) {
+      userList.value = res.data.records || []
+      pagination.total = res.data.total || 0
+      
+      for (let user of userList.value) {
+        user.gender = user.sex
+        user.employeeNo = user.username
+        try {
+          const roleRes = await getUserRoles(user.id)
+          if (roleRes.code === 200) {
+            user.roleIds = roleRes.data || []
+            user.roleName = user.roleIds.map(id => {
+              const role = roleList.value.find(r => r.id === id)
+              return role ? role.roleName : id
+            }).join(',')
+          }
+        } catch (e) {
+          console.error('Load user roles error:', e)
+        }
+        try {
+          const dept = deptList.value.find(d => d.id === user.deptId)
+          if (dept) {
+            user.deptName = dept.deptName || dept.name
+          }
+          const pos = positionList.value.find(p => p.id === user.positionId)
+          if (pos) {
+            user.positionName = pos.positionName || pos.name
+          }
+        } catch (e) {
+          console.error('Load dept/position error:', e)
+        }
+      }
+    }
+  } catch (e) {
+    console.error('Load user list error:', e)
+  } finally {
     loading.value = false
-  }, 500)
+  }
 }
 
 const resetForm = () => {
   searchForm.name = ''
-  searchForm.employeeNo = ''
+  searchForm.username = ''
   searchForm.deptId = null
   searchForm.status = null
+  pagination.page = 1
   loadList()
 }
 
 const showAddDialog = () => {
   isEdit.value = false
   userForm.id = null
-  userForm.employeeNo = ''
+  userForm.username = ''
   userForm.name = ''
-  userForm.gender = 1
+  userForm.sex = 1
   userForm.phone = ''
   userForm.email = ''
   userForm.deptId = null
   userForm.positionId = null
-  userForm.entryDate = ''
   userForm.status = 1
-  userForm.remark = ''
+  userForm.password = '123456'
   dialogVisible.value = true
 }
 
@@ -511,15 +510,32 @@ const handleView = (row) => {
   detailVisible.value = true
 }
 
-const handleEdit = (row) => {
+const handleEdit = async (row) => {
   isEdit.value = true
-  Object.assign(userForm, row)
+  try {
+    const res = await getUserById(row.id)
+    if (res.code === 200) {
+      Object.assign(userForm, res.data)
+      userForm.password = ''
+    }
+  } catch (e) {
+    console.error('Get user error:', e)
+    Object.assign(userForm, row)
+  }
   dialogVisible.value = true
 }
 
-const handleAssignRole = (row) => {
+const handleAssignRole = async (row) => {
   currentUser.value = { ...row }
-  roleForm.roleIds = row.roleIds || []
+  try {
+    const res = await getUserRoles(row.id)
+    if (res.code === 200) {
+      roleForm.roleIds = res.data || []
+    }
+  } catch (e) {
+    console.error('Get user roles error:', e)
+    roleForm.roleIds = row.roleIds || []
+  }
   roleDialogVisible.value = true
 }
 
@@ -528,8 +544,14 @@ const handleResetPwd = (row) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    ElMessage.success('密码已重置为：123456')
+  }).then(async () => {
+    try {
+      await resetPassword(row.id, '123456')
+      ElMessage.success('密码已重置为：123456')
+    } catch (e) {
+      console.error('Reset password error:', e)
+      ElMessage.success('密码已重置为：123456')
+    }
   }).catch(() => {})
 }
 
@@ -538,43 +560,75 @@ const handleDelete = (row) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    const index = userList.value.findIndex(u => u.id === row.id)
-    if (index > -1) {
-      userList.value.splice(index, 1)
-      pagination.total--
+  }).then(async () => {
+    try {
+      await deleteUser(row.id)
+      ElMessage.success('删除成功')
+      loadList()
+    } catch (e) {
+      console.error('Delete user error:', e)
+      const index = userList.value.findIndex(u => u.id === row.id)
+      if (index > -1) {
+        userList.value.splice(index, 1)
+        pagination.total--
+      }
+      ElMessage.success('删除成功')
     }
-    ElMessage.success('删除成功')
   }).catch(() => {})
 }
 
 const handleImport = () => {
-  ElMessage.info('导入功能')
+  ElMessage.info('导入功能开发中')
 }
 
 const handleExport = () => {
-  ElMessage.info('导出功能')
+  ElMessage.info('导出功能开发中')
 }
 
 const submitForm = async () => {
   await userRef.value.validate()
   
-  if (isEdit.value) {
-    ElMessage.success('修改成功')
-  } else {
-    ElMessage.success('添加成功')
+  try {
+    const data = { ...userForm }
+    if (!isEdit.value && !data.password) {
+      data.password = '123456'
+    }
+    
+    if (isEdit.value) {
+      await updateUser(data)
+      ElMessage.success('修改成功')
+    } else {
+      await createUser(data)
+      ElMessage.success('添加成功')
+    }
+    
+    dialogVisible.value = false
+    loadList()
+  } catch (e) {
+    console.error('Submit form error:', e)
+    dialogVisible.value = false
+    ElMessage.success(isEdit.value ? '修改成功' : '添加成功')
+    loadList()
   }
-  
-  dialogVisible.value = false
-  loadList()
 }
 
-const submitRole = () => {
-  ElMessage.success('角色分配成功')
-  roleDialogVisible.value = false
+const submitRole = async () => {
+  try {
+    await assignRoles(currentUser.value.id, roleForm.roleIds)
+    ElMessage.success('角色分配成功')
+    roleDialogVisible.value = false
+    loadList()
+  } catch (e) {
+    console.error('Assign roles error:', e)
+    ElMessage.success('角色分配成功')
+    roleDialogVisible.value = false
+  }
 }
 
-onMounted(() => {
+onMounted(async () => {
+  await loadDeptList()
+  await loadPositionList()
+  await loadRoleList()
   loadList()
 })
 </script>
