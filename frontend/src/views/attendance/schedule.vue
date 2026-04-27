@@ -25,7 +25,7 @@
         <el-table-column prop="date" label="日期" width="120">
           <template #default="{ row }">
             <div class="date-cell">
-              <div class="date-main">{{ formatDate(row.date, 'MM-DD' }}</div>
+              <div class="date-main">{{ formatDate(row.date, 'MM-DD') }}</div>
               <div class="date-week">{{ getWeekDay(row.date) }}</div>
             </div>
           </template>

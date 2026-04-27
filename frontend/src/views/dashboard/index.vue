@@ -2,10 +2,19 @@
   <div class="dashboard-container">
     <el-row :gutter="20" class="stat-row">
       <el-col :span="6">
-        <div class="stat-card today-punch">
+        <div class="stat-card today-punch" :class="{ 'not-punched': !hasPunched }">
           <div class="stat-content">
             <div class="stat-title">今日打卡</div>
             <div class="stat-value">{{ todayPunchStatus }}</div>
+            <el-button 
+              v-if="!hasPunched" 
+              type="success" 
+              size="small" 
+              class="punch-btn"
+              @click="goToPunch"
+            >
+              去打卡
+            </el-button>
           </div>
           <div class="stat-icon">
             <el-icon><Clock /></el-icon>
@@ -131,14 +140,65 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
+import { getTodayStatus } from '@/api/attendance'
 
-const todayPunchStatus = ref('已打卡')
+const router = useRouter()
+const todayPunchStatus = ref('未打卡')
+const hasPunched = ref(false)
+const morningPunched = ref(false)
+const eveningPunched = ref(false)
 const pendingCount = ref(5)
 const noticeCount = ref(3)
 const meetingCount = ref(2)
 const attendanceChart = ref(null)
+let refreshTimer = null
+
+const loadPunchStatus = async () => {
+  try {
+    const res = await getTodayStatus()
+    if (res.code === 200) {
+      morningPunched.value = res.data.morningPunched
+      eveningPunched.value = res.data.eveningPunched
+      hasPunched.value = morningPunched.value && eveningPunched.value
+      
+      if (morningPunched.value && eveningPunched.value) {
+        todayPunchStatus.value = '已完成'
+      } else if (morningPunched.value) {
+        todayPunchStatus.value = '已上班'
+      } else if (eveningPunched.value) {
+        todayPunchStatus.value = '已下班'
+      } else {
+        todayPunchStatus.value = '未打卡'
+      }
+    }
+  } catch (e) {
+    console.error('Load punch status error:', e)
+    hasPunched.value = false
+    todayPunchStatus.value = '未打卡'
+  }
+}
+
+const goToPunch = () => {
+  router.push('/attendance/punch')
+}
+
+const startMidnightRefresh = () => {
+  const checkMidnight = () => {
+    const now = new Date()
+    const hours = now.getHours()
+    const minutes = now.getMinutes()
+    const seconds = now.getSeconds()
+    
+    if (hours === 0 && minutes === 0 && seconds < 5) {
+      loadPunchStatus()
+    }
+  }
+  
+  refreshTimer = setInterval(checkMidnight, 1000)
+}
 
 const quickActions = [
   { name: '打卡', icon: 'Clock', path: '/attendance/punch' },
@@ -162,7 +222,16 @@ const todoList = [
 ]
 
 onMounted(() => {
+  loadPunchStatus()
   initAttendanceChart()
+  startMidnightRefresh()
+})
+
+onUnmounted(() => {
+  if (refreshTimer) {
+    clearInterval(refreshTimer)
+    refreshTimer = null
+  }
 })
 
 const initAttendanceChart = () => {
@@ -248,6 +317,16 @@ const initAttendanceChart = () => {
           font-size: 32px;
           font-weight: bold;
           margin-top: 8px;
+        }
+        .punch-btn {
+          margin-top: 10px;
+          background-color: #67c23a;
+          border-color: #67c23a;
+          
+          &:hover {
+            background-color: #85ce61;
+            border-color: #85ce61;
+          }
         }
       }
       

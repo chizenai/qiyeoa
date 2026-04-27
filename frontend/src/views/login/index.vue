@@ -2,7 +2,7 @@
   <div class="login-container">
     <div class="login-box">
       <div class="login-title">
-        <img src="@/assets/logo.png" alt="logo" class="logo" />
+        <img src="@/assets/logo.svg" alt="logo" class="logo" />
         <h1>企业OA办公系统</h1>
         <p>Enterprise OA System</p>
       </div>

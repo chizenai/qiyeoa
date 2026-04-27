@@ -381,6 +381,15 @@ const handleView = (row) => {
   detailVisible.value = true
 }
 
+const removeFromList = (id) => {
+  const index = pendingList.value.findIndex(item => item.id === id)
+  if (index > -1) {
+    pendingList.value.splice(index, 1)
+    pagination.total = pendingList.value.length
+    pendingStats.pending = Math.max(0, pendingStats.pending - 1)
+  }
+}
+
 const handleApprove = (row) => {
   ElMessageBox.confirm('确定要通过该申请吗？', '提示', {
     confirmButtonText: '确定',
@@ -388,7 +397,7 @@ const handleApprove = (row) => {
     type: 'success'
   }).then(() => {
     ElMessage.success('审批通过')
-    loadList()
+    removeFromList(row.id)
   }).catch(() => {})
 }
 
@@ -399,7 +408,7 @@ const handleReject = (row) => {
     inputPlaceholder: '请输入驳回原因'
   }).then(({ value }) => {
     ElMessage.success('已驳回')
-    loadList()
+    removeFromList(row.id)
   }).catch(() => {})
 }
 
@@ -418,7 +427,7 @@ const submitApproval = () => {
   }).then(() => {
     detailVisible.value = false
     ElMessage.success(`已${actionText}`)
-    loadList()
+    removeFromList(currentDetail.value.id)
   }).catch(() => {})
 }
 
@@ -431,7 +440,7 @@ const submitTransfer = async () => {
   }).then(() => {
     transferVisible.value = false
     ElMessage.success('已转交')
-    loadList()
+    removeFromList(currentDetail.value.id)
   }).catch(() => {})
 }
 
