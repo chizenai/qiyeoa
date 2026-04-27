@@ -86,56 +86,68 @@ export function useKeyboardShortcuts() {
     }
   ])
   
-  const pressedKeys = ref(new Set())
   const shortcutsVisible = ref(false)
+  
+  const isInputFocused = () => {
+    const activeElement = document.activeElement
+    if (!activeElement) return false
+    const tagName = activeElement.tagName.toLowerCase()
+    return tagName === 'input' || tagName === 'textarea' || activeElement.isContentEditable
+  }
+  
+  const matchShortcut = (shortcut, e) => {
+    const hasCtrl = shortcut.keys.includes('ctrl')
+    const hasShift = shortcut.keys.includes('shift')
+    const hasAlt = shortcut.keys.includes('alt')
+    
+    if (hasCtrl !== e.ctrlKey) return false
+    if (hasShift !== e.shiftKey) return false
+    if (hasAlt !== e.altKey) return false
+    
+    const mainKeys = shortcut.keys.filter(k => k !== 'ctrl' && k !== 'shift' && k !== 'alt')
+    const keyPressed = e.key.toLowerCase()
+    
+    return mainKeys.length === 1 && mainKeys[0] === keyPressed
+  }
   
   const handleKeyDown = (e) => {
     const key = e.key.toLowerCase()
-    pressedKeys.value.add(key)
     
-    if (e.key === '?' && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      const activeElement = document.activeElement
-      const isInput = activeElement && (
-        activeElement.tagName === 'INPUT' ||
-        activeElement.tagName === 'TEXTAREA' ||
-        activeElement.isContentEditable
-      )
+    if (key === '?' && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      if (isInputFocused()) return
       
-      if (!isInput) {
-        e.preventDefault()
-        shortcutsVisible.value = !shortcutsVisible.value
-        if (shortcutsVisible.value) {
-          showShortcutsHelp()
-        }
+      e.preventDefault()
+      shortcutsVisible.value = !shortcutsVisible.value
+      if (shortcutsVisible.value) {
+        showShortcutsHelp()
       }
+      return
     }
     
-    if (e.key === 'Escape') {
+    if (key === 'escape') {
       shortcutsVisible.value = false
       return
     }
     
     for (const shortcut of shortcuts.value) {
-      const allKeysPressed = shortcut.keys.every(k => pressedKeys.value.has(k))
-      
-      if (allKeysPressed && pressedKeys.value.size === shortcut.keys.length) {
+      if (matchShortcut(shortcut, e)) {
+        if (isInputFocused() && shortcut.keys.length === 1) {
+          continue
+        }
+        
         e.preventDefault()
+        e.stopPropagation()
         shortcut.action(e)
         return
       }
     }
   }
   
-  const handleKeyUp = (e) => {
-    const key = e.key.toLowerCase()
-    pressedKeys.value.delete(key)
-  }
-  
   const showShortcutsHelp = () => {
     const shortcutsList = shortcuts.value.map(s => 
-      `<div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #ebeef5;">
-        <span>${s.description}</span>
-        <span style="font-family: monospace; background: #f5f7fa; padding: 2px 8px; border-radius: 4px; color: #409eff;">
+      `<div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--el-border-color);">
+        <span style="color: var(--el-text-color-primary);">${s.description}</span>
+        <span style="font-family: monospace; background: var(--el-fill-color-light); padding: 2px 8px; border-radius: 4px; color: var(--el-color-primary);">
           ${s.keys.map(k => k.toUpperCase()).join(' + ')}
         </span>
       </div>`
@@ -144,8 +156,8 @@ export function useKeyboardShortcuts() {
     ElMessageBox({
       title: '键盘快捷键',
       message: `<div style="max-height: 400px; overflow-y: auto;">${shortcutsList}</div>
-        <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid #ebeef5; color: #909399; font-size: 12px;">
-          提示：按 <kbd style="background: #f5f7fa; padding: 2px 6px; border-radius: 4px; margin: 0 2px;">?</kbd> 键可随时打开此帮助
+        <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--el-border-color); color: var(--el-text-color-secondary); font-size: 12px;">
+          提示：按 <kbd style="background: var(--el-fill-color-light); padding: 2px 6px; border-radius: 4px; margin: 0 2px;">?</kbd> 键可随时打开此帮助
         </div>`,
       confirmButtonText: '知道了',
       showCancelButton: false,
@@ -171,13 +183,11 @@ export function useKeyboardShortcuts() {
   }
   
   onMounted(() => {
-    window.addEventListener('keydown', handleKeyDown)
-    window.addEventListener('keyup', handleKeyUp)
+    window.addEventListener('keydown', handleKeyDown, true)
   })
   
   onUnmounted(() => {
-    window.removeEventListener('keydown', handleKeyDown)
-    window.removeEventListener('keyup', handleKeyUp)
+    window.removeEventListener('keydown', handleKeyDown, true)
   })
   
   return {
