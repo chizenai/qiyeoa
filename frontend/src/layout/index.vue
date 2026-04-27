@@ -41,6 +41,7 @@
             <Fold v-if="!isCollapse" />
             <Expand v-else />
           </el-icon>
+          <GlobalSearch />
           <el-breadcrumb separator="/">
             <el-breadcrumb-item v-for="item in breadcrumbs" :key="item.path">
               {{ item.meta.title }}
@@ -48,6 +49,9 @@
           </el-breadcrumb>
         </div>
         <div class="header-right">
+          <el-icon class="header-icon" @click="toggleTheme" :title="themeStore.isDark ? '切换到浅色主题' : '切换到深色主题'">
+            <component :is="themeStore.isDark ? 'Sunny' : 'Moon'" />
+          </el-icon>
           <el-badge :value="unreadCount" :max="99" class="msg-badge">
             <el-icon class="header-icon" @click="showMessage">
               <Bell />
@@ -102,12 +106,15 @@
 import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/store/user'
+import { useThemeStore } from '@/store/theme'
+import GlobalSearch from '@/components/GlobalSearch.vue'
 import { updatePassword } from '@/api/auth'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const themeStore = useThemeStore()
 
 const isCollapse = ref(false)
 const unreadCount = ref(3)
@@ -152,6 +159,10 @@ const breadcrumbs = computed(() => {
 
 const toggleCollapse = () => {
   isCollapse.value = !isCollapse.value
+}
+
+const toggleTheme = () => {
+  themeStore.toggleTheme()
 }
 
 const showMessage = () => {

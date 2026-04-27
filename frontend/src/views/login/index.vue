@@ -21,11 +21,45 @@
             @keyup.enter="handleLogin"
           />
         </el-form-item>
+        
+        <transition name="fade">
+          <el-form-item v-if="showCaptcha" prop="captchaCode">
+            <div class="captcha-row">
+              <el-input
+                v-model="loginForm.captchaCode"
+                placeholder="请输入验证码"
+                prefix-icon="Key"
+                size="large"
+                style="flex: 1;"
+                maxlength="4"
+                @keyup.enter="handleLogin"
+              />
+              <div class="captcha-img" @click="refreshCaptcha" title="点击刷新验证码">
+                <img 
+                  v-if="captchaImgSrc" 
+                  :src="captchaImgSrc" 
+                  alt="验证码"
+                />
+                <span v-else class="loading-text">加载中...</span>
+              </div>
+            </div>
+          </el-form-item>
+        </transition>
+        
         <el-form-item>
           <el-button type="primary" size="large" :loading="loading" class="login-btn" @click="handleLogin">
             登 录
           </el-button>
         </el-form-item>
+        
+        <div class="login-hint" v-if="loginFailCount > 0">
+          <el-alert 
+            :title="loginFailCount >= 3 ? '已连续失败' + loginFailCount + '次，请输入验证码' : '已连续失败' + loginFailCount + '次，连续失败3次将需要验证码'" 
+            :type="loginFailCount >= 3 ? 'warning' : 'info'"
+            :closable="false"
+            show-icon
+          />
+        </div>
       </el-form>
       <div class="login-footer">
         <p>© 2024 企业OA办公系统</p>
@@ -35,39 +69,142 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useUserStore } from '@/store/user'
 import { ElMessage } from 'element-plus'
+import request from '@/utils/request'
 
 const userStore = useUserStore()
 const loginFormRef = ref(null)
 const loading = ref(false)
 
+const showCaptcha = ref(false)
+const loginFailCount = ref(0)
+const captchaUuid = ref('')
+const captchaImgSrc = ref('')
+
 const loginForm = reactive({
   username: '',
-  password: ''
+  password: '',
+  captchaCode: ''
 })
 
 const loginRules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+  captchaCode: [
+    { required: true, message: '请输入验证码', trigger: 'blur' },
+    { min: 4, max: 4, message: '验证码为4位字符', trigger: 'blur' }
+  ]
+}
+
+const captchaUrl = computed(() => {
+  const baseUrl = '/api/captcha/generate'
+  const timestamp = Date.now()
+  return `${baseUrl}?t=${timestamp}&uuid=${captchaUuid.value}`
+})
+
+const refreshCaptcha = () => {
+  captchaUuid.value = generateUuid()
+  captchaImgSrc.value = captchaUrl.value
+}
+
+const generateUuid = () => {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    const r = Math.random() * 16 | 0
+    const v = c === 'x' ? r : (r & 0x3 | 0x8)
+    return v.toString(16)
+  })
 }
 
 const handleLogin = async () => {
   loading.value = true
   try {
     await loginFormRef.value.validate()
-    await userStore.login(loginForm)
+    
+    const loginData = {
+      username: loginForm.username,
+      password: loginForm.password
+    }
+    
+    if (showCaptcha.value) {
+      loginData.captchaCode = loginForm.captchaCode
+      loginData.captchaUuid = captchaUuid.value
+    }
+    
+    await userStore.login(loginData)
+    
+    loginFailCount.value = 0
+    showCaptcha.value = false
+    localStorage.removeItem('login_fail_count')
+    localStorage.removeItem('show_captcha')
+    
     ElMessage.success('登录成功')
   } catch (e) {
     console.error('Login error:', e)
-    if (!e.errors) {
+    
+    if (e.response && e.response.data) {
+      const data = e.response.data
+      
+      if (data.data && data.data.needCaptcha) {
+        showCaptcha.value = true
+        loginFailCount.value = data.data.failCount || 3
+        
+        localStorage.setItem('login_fail_count', loginFailCount.value)
+        localStorage.setItem('show_captcha', 'true')
+        
+        refreshCaptcha()
+        loginForm.captchaCode = ''
+      } else if (data.message) {
+        loginFailCount.value++
+        localStorage.setItem('login_fail_count', loginFailCount.value)
+        
+        if (loginFailCount.value >= 3) {
+          showCaptcha.value = true
+          localStorage.setItem('show_captcha', 'true')
+          refreshCaptcha()
+        }
+      }
+      
+      if (!e.errors) {
+        ElMessage.error(data.message || '登录失败，请稍后重试')
+      }
+    } else if (!e.errors) {
+      loginFailCount.value++
+      localStorage.setItem('login_fail_count', loginFailCount.value)
+      
+      if (loginFailCount.value >= 3) {
+        showCaptcha.value = true
+        localStorage.setItem('show_captcha', 'true')
+        refreshCaptcha()
+      }
+      
       ElMessage.error(e.message || '登录失败，请稍后重试')
     }
   } finally {
     loading.value = false
   }
 }
+
+onMounted(() => {
+  const savedFailCount = localStorage.getItem('login_fail_count')
+  const savedShowCaptcha = localStorage.getItem('show_captcha')
+  
+  if (savedFailCount) {
+    loginFailCount.value = parseInt(savedFailCount)
+  }
+  
+  if (savedShowCaptcha === 'true' || loginFailCount.value >= 3) {
+    showCaptcha.value = true
+    refreshCaptcha()
+  }
+})
+
+watch(showCaptcha, (newVal) => {
+  if (newVal && !captchaImgSrc.value) {
+    refreshCaptcha()
+  }
+})
 </script>
 
 <style lang="scss" scoped>
@@ -112,6 +249,43 @@ const handleLogin = async () => {
       .login-btn {
         width: 100%;
       }
+      
+      .captcha-row {
+        display: flex;
+        gap: 12px;
+        
+        .captcha-img {
+          width: 140px;
+          height: 40px;
+          border: 1px solid #dcdfe6;
+          border-radius: 4px;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          overflow: hidden;
+          background-color: #f5f7fa;
+          
+          img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+          }
+          
+          .loading-text {
+            font-size: 12px;
+            color: #909399;
+          }
+          
+          &:hover {
+            border-color: #409eff;
+          }
+        }
+      }
+      
+      .login-hint {
+        margin-top: 16px;
+      }
     }
     
     .login-footer {
@@ -119,6 +293,36 @@ const handleLogin = async () => {
       margin-top: 30px;
       color: #999;
       font-size: 12px;
+    }
+  }
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.3s, transform 0.3s;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+:deep(.dark) {
+  .login-container {
+    .login-box {
+      background-color: var(--bg-secondary);
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+      
+      .login-title {
+        h1 {
+          color: var(--text-primary);
+        }
+        
+        p {
+          color: var(--text-muted);
+        }
+      }
     }
   }
 }

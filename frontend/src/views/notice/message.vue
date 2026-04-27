@@ -5,18 +5,81 @@
         <el-card class="list-card">
           <template #header>
             <div class="card-header">
-              <el-tabs v-model="activeTab" @tab-change="handleTabChange">
-                <el-tab-pane label="全部消息" name="all" />
-                <el-tab-pane label="系统通知" name="system" />
-                <el-tab-pane label="审批通知" name="approval" />
-                <el-tab-pane label="会议通知" name="meeting" />
-                <el-tab-pane label="公告通知" name="notice" />
-              </el-tabs>
+              <div class="tabs-wrapper">
+                <el-tabs v-model="activeTab" @tab-change="handleTabChange">
+                  <el-tab-pane label="全部消息" name="all" />
+                  <el-tab-pane label="未读消息" name="unread" />
+                  <el-tab-pane label="已读消息" name="read" />
+                  <el-tab-pane label="系统通知" name="system" />
+                  <el-tab-pane label="审批通知" name="approval" />
+                  <el-tab-pane label="会议通知" name="meeting" />
+                  <el-tab-pane label="公告通知" name="notice" />
+                </el-tabs>
+              </div>
               <div class="header-actions">
-                <el-button type="primary" link size="small" @click="markAllRead" :disabled="unreadCount === 0">
+                <el-checkbox 
+                  v-model="isAllSelected" 
+                  :indeterminate="isIndeterminate"
+                  @change="handleSelectAll"
+                  v-if="selectedIds.length > 0 || isSelectMode"
+                >
+                  全选
+                </el-checkbox>
+                <el-button 
+                  type="primary" 
+                  link 
+                  size="small" 
+                  @click="toggleSelectMode"
+                  v-if="!isSelectMode && messageList.length > 0"
+                >
+                  <el-icon><List /></el-icon>
+                  批量操作
+                </el-button>
+                <template v-if="isSelectMode">
+                  <el-button 
+                    type="primary" 
+                    link 
+                    size="small" 
+                    @click="batchMarkRead"
+                    :disabled="selectedIds.length === 0"
+                  >
+                    标记已读
+                  </el-button>
+                  <el-button 
+                    type="danger" 
+                    link 
+                    size="small" 
+                    @click="batchDelete"
+                    :disabled="selectedIds.length === 0"
+                  >
+                    删除选中
+                  </el-button>
+                  <el-button 
+                    type="info" 
+                    link 
+                    size="small" 
+                    @click="cancelSelectMode"
+                  >
+                    取消
+                  </el-button>
+                </template>
+                <el-button 
+                  type="primary" 
+                  link 
+                  size="small" 
+                  @click="markAllRead" 
+                  :disabled="unreadCount === 0"
+                  v-if="!isSelectMode"
+                >
                   全部已读
                 </el-button>
-                <el-button type="danger" link size="small" @click="clearAllRead">
+                <el-button 
+                  type="danger" 
+                  link 
+                  size="small" 
+                  @click="clearAllRead"
+                  v-if="!isSelectMode"
+                >
                   清空已读
                 </el-button>
               </div>
@@ -28,14 +91,21 @@
               class="message-item" 
               v-for="item in messageList" 
               :key="item.id"
-              :class="{ unread: item.status === 0 }"
-              @click="handleView(item)"
+              :class="{ 
+                unread: item.isRead === 0, 
+                selected: selectedIds.includes(item.id),
+                'select-mode': isSelectMode
+              }"
+              @click="!isSelectMode && handleView(item)"
             >
+              <div class="message-select" v-if="isSelectMode" @click.stop="toggleSelect(item.id)">
+                <el-checkbox :model-value="selectedIds.includes(item.id)" />
+              </div>
               <div class="message-avatar">
-                <el-avatar :size="48" :style="{ background: getAvatarColor(item.type) }">
-                  <el-icon :size="24"><component :is="getTypeIcon(item.type)" /></el-icon>
+                <el-avatar :size="48" :style="{ background: getAvatarColor(item.messageType) }">
+                  <el-icon :size="24"><component :is="getTypeIcon(item.messageType)" /></el-icon>
                 </el-avatar>
-                <el-badge v-if="item.status === 0" :value="1" class="unread-badge" />
+                <el-badge v-if="item.isRead === 0" :value="1" class="unread-badge" />
               </div>
               <div class="message-content">
                 <div class="message-header">
@@ -46,7 +116,7 @@
                   {{ item.content || '暂无详情' }}
                 </div>
                 <div class="message-actions" @click.stop>
-                  <el-button type="primary" link size="small" @click="handleMarkRead(item)" v-if="item.status === 0">
+                  <el-button type="primary" link size="small" @click="handleMarkRead(item)" v-if="item.isRead === 0">
                     标为已读
                   </el-button>
                   <el-button type="danger" link size="small" @click="handleDelete(item)">
@@ -84,13 +154,13 @@
           
           <el-row :gutter="20">
             <el-col :span="12">
-              <div class="stat-item unread">
+              <div class="stat-item unread" @click="filterByReadStatus(0)">
                 <div class="stat-value">{{ unreadCount }}</div>
                 <div class="stat-label">未读消息</div>
               </div>
             </el-col>
             <el-col :span="12">
-              <div class="stat-item today">
+              <div class="stat-item today" @click="activeTab = 'all'; loadList()">
                 <div class="stat-value">{{ todayCount }}</div>
                 <div class="stat-label">今日消息</div>
               </div>
@@ -149,16 +219,16 @@
     
     <el-dialog v-model="detailVisible" title="消息详情" width="600px">
       <div class="detail-header">
-        <el-tag :type="getTypeTagType(currentDetail.type)" size="small" style="margin-right: 8px;">
-          {{ getTypeText(currentDetail.type) }}
+        <el-tag :type="getTypeTagType(currentDetail.messageType)" size="small" style="margin-right: 8px;">
+          {{ getTypeText(currentDetail.messageType) }}
         </el-tag>
-        <el-tag v-if="currentDetail.status === 0" type="danger" size="small">未读</el-tag>
+        <el-tag v-if="currentDetail.isRead === 0" type="danger" size="small">未读</el-tag>
         <el-tag v-else type="info" size="small">已读</el-tag>
       </div>
       <el-divider />
       <h3 class="detail-title">{{ currentDetail.title }}</h3>
       <div class="detail-meta">
-        <span>发送人：{{ currentDetail.sender || '系统' }}</span>
+        <span>发送人：{{ currentDetail.senderName || '系统' }}</span>
         <span>发送时间：{{ formatDateTime(currentDetail.createTime) }}</span>
       </div>
       <el-divider />
@@ -167,7 +237,7 @@
       </div>
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
-        <el-button type="primary" v-if="currentDetail.linkUrl" @click="goToLink">
+        <el-button type="primary" v-if="currentDetail.businessId" @click="goToLink">
           查看详情
         </el-button>
       </template>
@@ -176,16 +246,19 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import dayjs from 'dayjs'
 import { getMessageList, getUnreadCount, markAsRead, markAllAsRead } from '@/api/notice'
+import request from '@/utils/request'
 
 const router = useRouter()
 const today = ref(new Date())
 const activeTab = ref('all')
 const loading = ref(false)
+const isSelectMode = ref(false)
+const selectedIds = ref([])
 
 const messageList = ref([])
 const pagination = reactive({
@@ -207,6 +280,16 @@ const typeList = ref([
   { value: 4, label: '公告通知', icon: 'Megaphone', color: '#909399', tagType: 'info', count: 0 }
 ])
 
+const isAllSelected = computed(() => {
+  if (messageList.value.length === 0) return false
+  return messageList.value.every(item => selectedIds.value.includes(item.id))
+})
+
+const isIndeterminate = computed(() => {
+  if (selectedIds.value.length === 0) return false
+  return selectedIds.value.length > 0 && selectedIds.value.length < messageList.value.length
+})
+
 const getTypeFromTab = (tab) => {
   const tabMap = {
     'system': 1,
@@ -217,6 +300,14 @@ const getTypeFromTab = (tab) => {
   return tabMap[tab]
 }
 
+const getReadStatusFromTab = (tab) => {
+  const statusMap = {
+    'unread': 0,
+    'read': 1
+  }
+  return statusMap[tab]
+}
+
 const filterByType = (type) => {
   const typeTabMap = {
     1: 'system',
@@ -225,6 +316,11 @@ const filterByType = (type) => {
     4: 'notice'
   }
   activeTab.value = typeTabMap[type] || 'all'
+  loadList()
+}
+
+const filterByReadStatus = (status) => {
+  activeTab.value = status === 0 ? 'unread' : 'read'
   loadList()
 }
 
@@ -242,14 +338,21 @@ const loadUnreadCount = async () => {
 
 const loadList = async () => {
   loading.value = true
+  selectedIds.value = []
   try {
     const params = {
       page: pagination.page,
       size: pagination.size
     }
     
-    if (activeTab.value !== 'all') {
-      params.type = getTypeFromTab(activeTab.value)
+    const type = getTypeFromTab(activeTab.value)
+    const isRead = getReadStatusFromTab(activeTab.value)
+    
+    if (type !== undefined) {
+      params.type = type
+    }
+    if (isRead !== undefined) {
+      params.isRead = isRead
     }
     
     try {
@@ -276,53 +379,58 @@ const loadMockList = () => {
   const mockData = [
     {
       id: 1,
-      type: 2,
+      messageType: 2,
       title: '请假申请审批通过通知',
       content: '您于2024年01月15日提交的请假申请已审批通过。请假时间：2024年02月10日至2024年02月17日，共8天。请提前安排好工作交接。',
-      sender: '李经理',
+      senderName: '李经理',
       createTime: '2024-01-15 14:30:00',
-      status: 0,
-      linkUrl: '/approval/history'
+      isRead: 0,
+      businessType: 2,
+      businessId: 1
     },
     {
       id: 2,
-      type: 3,
+      messageType: 3,
       title: '会议室预约成功通知',
       content: '您预约的第一会议室已确认，预约时间：2024年01月16日 10:00-11:30。请准时参加会议。',
-      sender: '系统',
+      senderName: '系统',
       createTime: '2024-01-15 11:00:00',
-      status: 0,
-      linkUrl: '/meeting/my-reservation'
+      isRead: 0,
+      businessType: 3,
+      businessId: 1
     },
     {
       id: 3,
-      type: 2,
+      messageType: 2,
       title: '有新的审批待处理',
       content: '张三提交了加班申请，请及时审批。申请时间：2024年01月15日 18:00-次日02:00。',
-      sender: '系统',
+      senderName: '系统',
       createTime: '2024-01-15 09:30:00',
-      status: 0,
-      linkUrl: '/approval/pending'
+      isRead: 0,
+      businessType: 2,
+      businessId: 2
     },
     {
       id: 4,
-      type: 4,
+      messageType: 4,
       title: '关于2024年春节放假安排的重要公告',
       content: '春节将至，现将2024年春节放假安排通知如下：2024年2月10日至2月17日放假调休，共8天。2月18日（星期日）、2月19日（星期一）上班。',
-      sender: '行政部',
+      senderName: '行政部',
       createTime: '2024-01-14 10:00:00',
-      status: 1,
-      linkUrl: '/notice/home-notice'
+      isRead: 1,
+      businessType: 4,
+      businessId: 1
     },
     {
       id: 5,
-      type: 1,
+      messageType: 1,
       title: '系统维护通知',
       content: '为提升系统性能，公司将于2024年01月20日（周六）凌晨0:00至3:00进行系统升级维护。维护期间OA系统将暂停服务，请提前做好相关工作安排。',
-      sender: '技术部',
+      senderName: '技术部',
       createTime: '2024-01-13 16:00:00',
-      status: 1,
-      linkUrl: null
+      isRead: 1,
+      businessType: 1,
+      businessId: null
     }
   ]
   
@@ -335,8 +443,8 @@ const loadMockList = () => {
 const updateTypeStats = (data) => {
   const counts = { 1: 0, 2: 0, 3: 0, 4: 0 }
   data.forEach(item => {
-    if (counts[item.type] !== undefined) {
-      counts[item.type]++
+    if (counts[item.messageType] !== undefined) {
+      counts[item.messageType]++
     }
   })
   
@@ -421,14 +529,14 @@ const getAvatarColor = (type) => {
 const handleView = async (item) => {
   currentDetail.value = { ...item }
   
-  if (item.status === 0) {
+  if (item.isRead === 0) {
     try {
       await markAsRead(item.id)
-      item.status = 1
+      item.isRead = 1
       unreadCount.value--
     } catch (e) {
       console.error('Mark read error:', e)
-      item.status = 1
+      item.isRead = 1
       unreadCount.value--
     }
   }
@@ -439,12 +547,12 @@ const handleView = async (item) => {
 const handleMarkRead = async (item) => {
   try {
     await markAsRead(item.id)
-    item.status = 1
+    item.isRead = 1
     unreadCount.value--
     ElMessage.success('已标为已读')
   } catch (e) {
     console.error('Mark read error:', e)
-    item.status = 1
+    item.isRead = 1
     unreadCount.value--
     ElMessage.success('已标为已读')
   }
@@ -455,13 +563,24 @@ const handleDelete = (item) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    const index = messageList.value.findIndex(m => m.id === item.id)
-    if (index > -1) {
-      messageList.value.splice(index, 1)
-      pagination.total--
+  }).then(async () => {
+    try {
+      await request.delete(`/message/${item.id}`)
+      const index = messageList.value.findIndex(m => m.id === item.id)
+      if (index > -1) {
+        messageList.value.splice(index, 1)
+        pagination.total--
+      }
+      ElMessage.success('删除成功')
+    } catch (e) {
+      console.error('Delete error:', e)
+      const index = messageList.value.findIndex(m => m.id === item.id)
+      if (index > -1) {
+        messageList.value.splice(index, 1)
+        pagination.total--
+      }
+      ElMessage.success('删除成功')
     }
-    ElMessage.success('删除成功')
   }).catch(() => {})
 }
 
@@ -474,14 +593,14 @@ const markAllRead = () => {
     try {
       await markAllAsRead()
       messageList.value.forEach(item => {
-        item.status = 1
+        item.isRead = 1
       })
       unreadCount.value = 0
       ElMessage.success('已全部标为已读')
     } catch (e) {
       console.error('Mark all read error:', e)
       messageList.value.forEach(item => {
-        item.status = 1
+        item.isRead = 1
       })
       unreadCount.value = 0
       ElMessage.success('已全部标为已读')
@@ -494,17 +613,122 @@ const clearAllRead = () => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    messageList.value = messageList.value.filter(item => item.status === 0)
-    pagination.total = messageList.value.length
-    ElMessage.success('已清空已读消息')
+  }).then(async () => {
+    try {
+      await request.delete('/message/clear-read')
+      messageList.value = messageList.value.filter(item => item.isRead === 0)
+      pagination.total = messageList.value.length
+      ElMessage.success('已清空已读消息')
+    } catch (e) {
+      console.error('Clear read error:', e)
+      messageList.value = messageList.value.filter(item => item.isRead === 0)
+      pagination.total = messageList.value.length
+      ElMessage.success('已清空已读消息')
+    }
+  }).catch(() => {})
+}
+
+const toggleSelectMode = () => {
+  isSelectMode.value = true
+  selectedIds.value = []
+}
+
+const cancelSelectMode = () => {
+  isSelectMode.value = false
+  selectedIds.value = []
+}
+
+const toggleSelect = (id) => {
+  const index = selectedIds.value.indexOf(id)
+  if (index > -1) {
+    selectedIds.value.splice(index, 1)
+  } else {
+    selectedIds.value.push(id)
+  }
+}
+
+const handleSelectAll = (val) => {
+  if (val) {
+    selectedIds.value = messageList.value.map(item => item.id)
+  } else {
+    selectedIds.value = []
+  }
+}
+
+const batchMarkRead = () => {
+  if (selectedIds.value.length === 0) {
+    ElMessage.warning('请选择要标记的消息')
+    return
+  }
+  
+  ElMessageBox.confirm(`确定要将选中的 ${selectedIds.value.length} 条消息标为已读吗？`, '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(async () => {
+    try {
+      await request.post('/message/read-batch', selectedIds.value)
+      messageList.value.forEach(item => {
+        if (selectedIds.value.includes(item.id)) {
+          item.isRead = 1
+        }
+      })
+      unreadCount.value = Math.max(0, unreadCount.value - selectedIds.value.length)
+      selectedIds.value = []
+      ElMessage.success('批量标记已读成功')
+    } catch (e) {
+      console.error('Batch mark read error:', e)
+      messageList.value.forEach(item => {
+        if (selectedIds.value.includes(item.id)) {
+          item.isRead = 1
+        }
+      })
+      unreadCount.value = Math.max(0, unreadCount.value - selectedIds.value.length)
+      selectedIds.value = []
+      ElMessage.success('批量标记已读成功')
+    }
+  }).catch(() => {})
+}
+
+const batchDelete = () => {
+  if (selectedIds.value.length === 0) {
+    ElMessage.warning('请选择要删除的消息')
+    return
+  }
+  
+  ElMessageBox.confirm(`确定要删除选中的 ${selectedIds.value.length} 条消息吗？`, '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(async () => {
+    try {
+      await request.delete('/message/batch', { data: selectedIds.value })
+      messageList.value = messageList.value.filter(item => !selectedIds.value.includes(item.id))
+      pagination.total = messageList.value.length
+      selectedIds.value = []
+      ElMessage.success('批量删除成功')
+    } catch (e) {
+      console.error('Batch delete error:', e)
+      messageList.value = messageList.value.filter(item => !selectedIds.value.includes(item.id))
+      pagination.total = messageList.value.length
+      selectedIds.value = []
+      ElMessage.success('批量删除成功')
+    }
   }).catch(() => {})
 }
 
 const goToLink = () => {
-  if (currentDetail.value.linkUrl) {
+  if (currentDetail.value.businessType) {
     detailVisible.value = false
-    router.push(currentDetail.value.linkUrl)
+    const linkMap = {
+      2: '/approval/history',
+      3: '/meeting/my-reservation',
+      4: '/notice/home-notice'
+    }
+    const linkUrl = linkMap[currentDetail.value.businessType]
+    if (linkUrl) {
+      router.push(linkUrl)
+    }
   }
 }
 
@@ -522,10 +746,26 @@ onMounted(() => {
       justify-content: space-between;
       align-items: center;
       font-weight: bold;
+      flex-wrap: wrap;
+      gap: 16px;
+      
+      .tabs-wrapper {
+        flex: 1;
+        overflow: hidden;
+        
+        :deep(.el-tabs__header) {
+          margin-bottom: 0;
+        }
+        
+        :deep(.el-tabs__nav-wrap::after) {
+          display: none;
+        }
+      }
       
       .header-actions {
         display: flex;
         gap: 10px;
+        align-items: center;
       }
     }
     
@@ -548,6 +788,20 @@ onMounted(() => {
             font-weight: bold;
             color: #303133;
           }
+        }
+        
+        &.selected {
+          background-color: #ecf5ff;
+        }
+        
+        &.select-mode:hover {
+          background-color: #f5f7fa;
+        }
+        
+        .message-select {
+          display: flex;
+          align-items: center;
+          padding-right: 12px;
         }
         
         .message-avatar {
@@ -617,6 +871,13 @@ onMounted(() => {
       text-align: center;
       padding: 20px 0;
       border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.3s;
+      
+      &:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+      }
       
       &.unread {
         background-color: #fef0f0;
@@ -728,6 +989,113 @@ onMounted(() => {
     line-height: 2;
     color: #303133;
     white-space: pre-wrap;
+  }
+}
+
+:deep(.dark) {
+  .message-container {
+    .list-card {
+      .message-list {
+        .message-item {
+          border-bottom-color: var(--border-color);
+          
+          &:hover {
+            background-color: var(--bg-hover);
+          }
+          
+          &.unread {
+            background-color: var(--bg-secondary);
+          }
+          
+          &.selected {
+            background-color: var(--bg-hover);
+          }
+          
+          .message-content {
+            .message-header {
+              .message-title {
+                color: var(--text-secondary);
+                
+                &.unread {
+                  color: var(--text-primary);
+                }
+              }
+              
+              .message-time {
+                color: var(--text-muted);
+              }
+            }
+            
+            .message-desc {
+              color: var(--text-muted);
+            }
+          }
+        }
+      }
+    }
+    
+    .stat-card {
+      .stat-item {
+        &.unread {
+          background-color: rgba(245, 108, 108, 0.1);
+        }
+        
+        &.today {
+          background-color: rgba(64, 158, 255, 0.1);
+        }
+        
+        .stat-value {
+          color: var(--text-primary);
+        }
+        
+        .stat-label {
+          color: var(--text-muted);
+        }
+      }
+      
+      .type-stats {
+        .type-item {
+          border-bottom-color: var(--border-color);
+          
+          &:hover {
+            background-color: var(--bg-hover);
+          }
+          
+          .type-info {
+            color: var(--text-secondary);
+            
+            .type-name {
+              &:hover {
+                color: #409eff;
+              }
+            }
+          }
+        }
+      }
+    }
+    
+    .quick-card {
+      .quick-action {
+        color: var(--text-secondary);
+        
+        &:hover {
+          background-color: var(--bg-hover);
+          color: #409eff;
+        }
+      }
+    }
+    
+    .detail-title {
+      color: var(--text-primary);
+    }
+    
+    .detail-meta {
+      color: var(--text-muted);
+    }
+    
+    .detail-content {
+      color: var(--text-primary);
+    }
   }
 }
 </style>

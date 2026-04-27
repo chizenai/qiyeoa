@@ -3,6 +3,9 @@
 </template>
 
 <script setup>
+import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
+
+useKeyboardShortcuts()
 </script>
 
 <style>
