@@ -26,8 +26,12 @@ public class CaptchaController {
     private static final long CAPTCHA_EXPIRE = 5;
     
     @GetMapping("/generate")
-    public void generateCaptcha(HttpServletResponse response) throws IOException {
-        String uuid = UUID.randomUUID().toString().replace("-", "");
+    public void generateCaptcha(HttpServletResponse response,
+                                @RequestParam(required = false) String uuid) throws IOException {
+        String captchaUuid = uuid;
+        if (captchaUuid == null || captchaUuid.trim().isEmpty()) {
+            captchaUuid = UUID.randomUUID().toString().replace("-", "");
+        }
         
         ShearCaptcha captcha = CaptchaUtil.createShearCaptcha(120, 40, 4, 4);
         RandomGenerator randomGenerator = new RandomGenerator("0123456789abcdefghijklmnopqrstuvwxyz", 4);
@@ -35,11 +39,11 @@ public class CaptchaController {
         captcha.createCode();
         
         String code = captcha.getCode().toLowerCase();
-        stringRedisTemplate.opsForValue().set(CAPTCHA_PREFIX + uuid, code, CAPTCHA_EXPIRE, TimeUnit.MINUTES);
+        stringRedisTemplate.opsForValue().set(CAPTCHA_PREFIX + captchaUuid, code, CAPTCHA_EXPIRE, TimeUnit.MINUTES);
         
         response.setHeader("Cache-Control", "no-store, no-cache");
         response.setContentType("image/jpeg");
-        response.setHeader("X-Captcha-Uuid", uuid);
+        response.setHeader("X-Captcha-Uuid", captchaUuid);
         
         ImageIO.write(captcha.getImage(), "jpeg", response.getOutputStream());
     }
