@@ -155,7 +155,7 @@ import {
   getFAQById,
   createFAQ,
   updateFAQ,
-  deleteFAQ
+  deleteFAQ as deleteFAQApi
 } from '@/api/knowledge'
 
 const loading = ref(false)
@@ -333,7 +333,7 @@ const deleteFAQ = (item) => {
     type: 'warning'
   }).then(async () => {
     try {
-      await deleteFAQ(item.id)
+      await deleteFAQApi(item.id)
       ElMessage.success('删除成功')
       loadFAQList()
     } catch (e) {
