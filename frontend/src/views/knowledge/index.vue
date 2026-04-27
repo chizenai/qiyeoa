@@ -239,7 +239,7 @@ import {
   getKnowledgeById,
   createKnowledge,
   updateKnowledge,
-  deleteKnowledge,
+  deleteKnowledge as deleteKnowledgeApi,
   likeKnowledge
 } from '@/api/knowledge'
 
@@ -526,7 +526,7 @@ const deleteKnowledge = (item) => {
     type: 'warning'
   }).then(async () => {
     try {
-      await deleteKnowledge(item.id)
+      await deleteKnowledgeApi(item.id)
       ElMessage.success('删除成功')
       loadKnowledgeList()
     } catch (e) {
