@@ -1,15 +1,17 @@
 package com.qiyeoa.entity;
 
-import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.*;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 
+import java.io.Serializable;
 import java.time.LocalDateTime;
 
 @Data
-@EqualsAndHashCode(callSuper = true)
 @TableName("sys_captcha")
-public class Captcha extends BaseEntity {
+public class Captcha implements Serializable {
+    
+    @TableId(type = IdType.AUTO)
+    private Long id;
     
     private String uuid;
     
@@ -18,4 +20,13 @@ public class Captcha extends BaseEntity {
     private LocalDateTime expireTime;
     
     private Integer isUsed;
+    
+    @TableField(fill = FieldFill.INSERT)
+    private LocalDateTime createTime;
+    
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private LocalDateTime updateTime;
+    
+    @TableLogic
+    private Integer deleted;
 }
