@@ -15,8 +15,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.PostConstruct;
+import javax.servlet.http.HttpServletRequest;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -213,5 +215,83 @@ public class AuthController {
             loginFailRecordMapper.deleteById(record.getId());
             logger.info("登录失败记录已清除: username={}", username);
         }
+    }
+    
+    @GetMapping("/info")
+    public Result<Map<String, Object>> getUserInfo(HttpServletRequest request) {
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return Result.error(401, "未授权");
+        }
+        
+        String token = authHeader.substring(7);
+        try {
+            Long userId = jwtUtils.getUserIdFromToken(token);
+            String username = jwtUtils.getUsernameFromToken(token);
+            
+            User user = userService.getById(userId);
+            if (user == null) {
+                return Result.error(401, "用户不存在");
+            }
+            
+            List<Long> roleIds = userService.getRoleIdsByUserId(userId);
+            List<String> permissions = userService.getPermissionsByUserId(userId);
+            
+            Map<String, Object> result = new HashMap<>();
+            result.put("id", user.getId());
+            result.put("username", user.getUsername());
+            result.put("name", user.getName());
+            result.put("avatar", user.getAvatar());
+            result.put("phone", user.getPhone());
+            result.put("email", user.getEmail());
+            result.put("deptId", user.getDeptId());
+            result.put("positionId", user.getPositionId());
+            result.put("roleIds", roleIds);
+            result.put("permissions", permissions);
+            
+            logger.info("获取用户信息成功: userId={}, username={}", userId, username);
+            return Result.success(result);
+        } catch (Exception e) {
+            logger.error("解析Token失败", e);
+            return Result.error(401, "Token无效或已过期");
+        }
+    }
+    
+    @GetMapping("/check-captcha")
+    public Result<Map<String, Object>> checkCaptcha(@RequestParam String username) {
+        Map<String, Object> result = new HashMap<>();
+        
+        if (StrUtil.isBlank(username)) {
+            result.put("needCaptcha", false);
+            result.put("failCount", 0);
+            return Result.success(result);
+        }
+        
+        LoginFailRecord failRecord = getLoginFailRecord(username);
+        boolean needCaptcha = failRecord != null && failRecord.getNeedCaptcha() == 1;
+        int failCount = failRecord != null ? failRecord.getFailCount() : 0;
+        
+        result.put("needCaptcha", needCaptcha);
+        result.put("failCount", failCount);
+        
+        logger.info("检查验证码状态: username={}, needCaptcha={}, failCount={}", 
+            username, needCaptcha, failCount);
+        
+        return Result.success(result);
+    }
+    
+    @PostMapping("/logout")
+    public Result<Void> logout(HttpServletRequest request) {
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7);
+            try {
+                String username = jwtUtils.getUsernameFromToken(token);
+                logger.info("用户登出: username={}", username);
+            } catch (Exception e) {
+                logger.warn("登出时解析Token失败", e);
+            }
+        }
+        return Result.success();
     }
 }

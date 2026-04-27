@@ -8,7 +8,13 @@
       </div>
       <el-form ref="loginFormRef" :model="loginForm" :rules="loginRules" class="login-form">
         <el-form-item prop="username">
-          <el-input v-model="loginForm.username" placeholder="请输入用户名" prefix-icon="User" size="large" />
+          <el-input 
+            v-model="loginForm.username" 
+            placeholder="请输入用户名" 
+            prefix-icon="User" 
+            size="large"
+            @blur="checkCaptchaForUser"
+          />
         </el-form-item>
         <el-form-item prop="password">
           <el-input
@@ -83,6 +89,8 @@ const loginFailCount = ref(0)
 const captchaUuid = ref('')
 const captchaImgSrc = ref('')
 
+const lastCheckedUsername = ref('')
+
 const loginForm = reactive({
   username: '',
   password: '',
@@ -117,6 +125,42 @@ const generateUuid = () => {
   })
 }
 
+const checkCaptchaForUser = async () => {
+  const username = loginForm.username.trim()
+  
+  if (!username) {
+    showCaptcha.value = false
+    loginFailCount.value = 0
+    lastCheckedUsername.value = ''
+    return
+  }
+  
+  if (username === lastCheckedUsername.value) {
+    return
+  }
+  
+  lastCheckedUsername.value = username
+  
+  try {
+    const res = await request({
+      url: '/auth/check-captcha',
+      method: 'get',
+      params: { username }
+    })
+    
+    if (res.code === 200) {
+      showCaptcha.value = res.data.needCaptcha || false
+      loginFailCount.value = res.data.failCount || 0
+      
+      if (showCaptcha.value && !captchaImgSrc.value) {
+        refreshCaptcha()
+      }
+    }
+  } catch (e) {
+    console.error('Check captcha error:', e)
+  }
+}
+
 const handleLogin = async () => {
   loading.value = true
   try {
@@ -136,46 +180,38 @@ const handleLogin = async () => {
     
     loginFailCount.value = 0
     showCaptcha.value = false
-    localStorage.removeItem('login_fail_count')
-    localStorage.removeItem('show_captcha')
+    lastCheckedUsername.value = ''
     
     ElMessage.success('登录成功')
   } catch (e) {
     console.error('Login error:', e)
     
-    if (e.response && e.response.data) {
-      const data = e.response.data
+    const errorData = e.data || (e.response && e.response.data) || e
+    
+    if (errorData && errorData.data && errorData.data.needCaptcha) {
+      showCaptcha.value = true
+      loginFailCount.value = errorData.data.failCount || 3
       
-      if (data.data && data.data.needCaptcha) {
-        showCaptcha.value = true
-        loginFailCount.value = data.data.failCount || 3
-        
-        localStorage.setItem('login_fail_count', loginFailCount.value)
-        localStorage.setItem('show_captcha', 'true')
-        
-        refreshCaptcha()
-        loginForm.captchaCode = ''
-      } else if (data.message) {
-        loginFailCount.value++
-        localStorage.setItem('login_fail_count', loginFailCount.value)
-        
-        if (loginFailCount.value >= 3) {
-          showCaptcha.value = true
-          localStorage.setItem('show_captcha', 'true')
-          refreshCaptcha()
-        }
-      }
+      refreshCaptcha()
+      loginForm.captchaCode = ''
       
-      if (!e.errors) {
-        ElMessage.error(data.message || '登录失败，请稍后重试')
+      if (errorData.message) {
+        ElMessage.error(errorData.message)
       }
-    } else if (!e.errors) {
+    } else if (errorData && errorData.message) {
       loginFailCount.value++
-      localStorage.setItem('login_fail_count', loginFailCount.value)
       
       if (loginFailCount.value >= 3) {
         showCaptcha.value = true
-        localStorage.setItem('show_captcha', 'true')
+        refreshCaptcha()
+      }
+      
+      ElMessage.error(errorData.message)
+    } else {
+      loginFailCount.value++
+      
+      if (loginFailCount.value >= 3) {
+        showCaptcha.value = true
         refreshCaptcha()
       }
       
@@ -187,17 +223,8 @@ const handleLogin = async () => {
 }
 
 onMounted(() => {
-  const savedFailCount = localStorage.getItem('login_fail_count')
-  const savedShowCaptcha = localStorage.getItem('show_captcha')
-  
-  if (savedFailCount) {
-    loginFailCount.value = parseInt(savedFailCount)
-  }
-  
-  if (savedShowCaptcha === 'true') {
-    showCaptcha.value = true
-    refreshCaptcha()
-  }
+  showCaptcha.value = false
+  loginFailCount.value = 0
 })
 
 watch(showCaptcha, (newVal) => {

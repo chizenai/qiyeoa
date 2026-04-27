@@ -76,10 +76,15 @@ request.interceptors.response.use(
           isRefreshing = false
         })
       }
-      return Promise.reject(new Error(res.message || '未授权'))
+      return Promise.reject({ ...res, response })
     } else {
+      const url = response.config.url || ''
+      if (url.includes('/auth/login') || url.includes('/captcha/')) {
+        return Promise.reject({ ...res, response })
+      }
+      
       ElMessage.error(res.message || '请求失败')
-      return Promise.reject(new Error(res.message || 'Error'))
+      return Promise.reject({ ...res, response })
     }
   },
   (error) => {
