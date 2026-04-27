@@ -1,3 +1,4 @@
+com\qiyeoa\mapper\CaptchaMapper.class
 com\qiyeoa\entity\DocumentShare.class
 com\qiyeoa\entity\ApprovalExpense.class
 com\qiyeoa\common\Result.class
@@ -19,6 +20,7 @@ com\qiyeoa\mapper\NoticeMapper.class
 com\qiyeoa\mapper\DocumentShareMapper.class
 com\qiyeoa\entity\KnowledgeCategory.class
 com\qiyeoa\controller\AttendanceController.class
+com\qiyeoa\mapper\LoginFailRecordMapper.class
 com\qiyeoa\entity\Role.class
 com\qiyeoa\entity\ApprovalProcess.class
 com\qiyeoa\entity\AttendanceAppeal.class
@@ -42,6 +44,7 @@ com\qiyeoa\config\DataInitializer.class
 com\qiyeoa\common\JwtUtils.class
 com\qiyeoa\controller\DocumentController.class
 com\qiyeoa\mapper\ApprovalProcessMapper.class
+com\qiyeoa\entity\Captcha.class
 com\qiyeoa\mapper\DocumentMapper.class
 com\qiyeoa\entity\Knowledge.class
 com\qiyeoa\entity\ApprovalNode.class
@@ -52,9 +55,11 @@ com\qiyeoa\controller\WorkReportController.class
 com\qiyeoa\mapper\KnowledgeFAQMapper.class
 com\qiyeoa\entity\Dept.class
 com\qiyeoa\controller\AuthController.class
+com\qiyeoa\entity\LoginFailRecord.class
 com\qiyeoa\common\PageResult.class
 com\qiyeoa\controller\NoticeController.class
 com\qiyeoa\controller\ApprovalController.class
+com\qiyeoa\config\DatabaseTableInitializer.class
 com\qiyeoa\controller\UserController.class
 com\qiyeoa\entity\Document.class
 com\qiyeoa\mapper\ApprovalExpenseMapper.class
