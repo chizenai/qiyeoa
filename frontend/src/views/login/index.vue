@@ -107,19 +107,28 @@ const loginRules = {
   ]
 }
 
-const captchaUrl = computed(() => {
-  const baseUrl = '/api/captcha/generate'
-  const timestamp = Date.now()
-  if (!captchaUuid.value) {
-    captchaUuid.value = generateUuid()
-  }
-  return `${baseUrl}?t=${timestamp}&uuid=${captchaUuid.value}`
-})
-
-const refreshCaptcha = () => {
-  captchaUuid.value = generateUuid()
-  captchaImgSrc.value = captchaUrl.value
+const refreshCaptcha = async () => {
+  console.log('开始刷新验证码...')
   loginForm.captchaCode = ''
+  
+  try {
+    const res = await request({
+      url: '/captcha/generate-json',
+      method: 'get'
+    })
+    
+    if (res.code === 200 && res.data) {
+      captchaUuid.value = res.data.uuid
+      captchaImgSrc.value = res.data.imgBase64
+      console.log('验证码刷新成功: uuid=', captchaUuid.value)
+    } else {
+      console.error('验证码接口返回错误:', res)
+      ElMessage.error('验证码获取失败，请重试')
+    }
+  } catch (e) {
+    console.error('验证码获取失败:', e)
+    ElMessage.error('验证码获取失败，请刷新页面重试')
+  }
 }
 
 const generateUuid = () => {
@@ -158,10 +167,10 @@ const checkCaptchaForUser = async () => {
       showCaptcha.value = res.data.needCaptcha || false
       loginFailCount.value = res.data.failCount || 0
       
-      if (showCaptcha.value && !captchaImgSrc.value) {
-        refreshCaptcha()
-      } else if (showCaptcha.value && wasShowingCaptcha) {
-        refreshCaptcha()
+      if (showCaptcha.value) {
+        if (!captchaImgSrc.value || !wasShowingCaptcha) {
+          await refreshCaptcha()
+        }
       }
     }
   } catch (e) {
@@ -218,7 +227,7 @@ const handleLogin = async () => {
       loginFailCount.value = errorData.data.failCount || 3
       
       await nextTick()
-      refreshCaptcha()
+      await refreshCaptcha()
       
       if (errorData.message) {
         ElMessage.error(errorData.message)
@@ -229,7 +238,7 @@ const handleLogin = async () => {
       if (loginFailCount.value >= 3) {
         showCaptcha.value = true
         await nextTick()
-        refreshCaptcha()
+        await refreshCaptcha()
       }
       
       ElMessage.error(errorData.message)
@@ -239,7 +248,7 @@ const handleLogin = async () => {
       if (loginFailCount.value >= 3) {
         showCaptcha.value = true
         await nextTick()
-        refreshCaptcha()
+        await refreshCaptcha()
       }
       
       ElMessage.error(e.message || '登录失败，请稍后重试')
@@ -249,14 +258,23 @@ const handleLogin = async () => {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   showCaptcha.value = false
   loginFailCount.value = 0
+  
+  console.log('onMounted: 测试验证码生成功能')
+  try {
+    await refreshCaptcha()
+    showCaptcha.value = true
+    console.log('验证码生成成功，临时显示以便测试')
+  } catch (e) {
+    console.error('验证码生成失败:', e)
+  }
 })
 
-watch(showCaptcha, (newVal) => {
+watch(showCaptcha, async (newVal) => {
   if (newVal && !captchaImgSrc.value) {
-    refreshCaptcha()
+    await refreshCaptcha()
   }
 })
 </script>

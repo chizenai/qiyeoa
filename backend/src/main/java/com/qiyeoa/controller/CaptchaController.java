@@ -4,6 +4,7 @@ import cn.hutool.captcha.CaptchaUtil;
 import cn.hutool.captcha.ShearCaptcha;
 import cn.hutool.captcha.generator.RandomGenerator;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qiyeoa.common.Result;
 import com.qiyeoa.entity.Captcha;
 import com.qiyeoa.mapper.CaptchaMapper;
 import org.slf4j.Logger;
@@ -13,8 +14,10 @@ import org.springframework.web.bind.annotation.*;
 
 import javax.imageio.ImageIO;
 import javax.servlet.http.HttpServletResponse;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -55,6 +58,38 @@ public class CaptchaController {
         
         ImageIO.write(captcha.getImage(), "jpeg", response.getOutputStream());
         response.getOutputStream().flush();
+    }
+    
+    @GetMapping("/generate-json")
+    public Result<Map<String, Object>> generateCaptchaJson() {
+        String captchaUuid = UUID.randomUUID().toString().replace("-", "");
+        
+        ShearCaptcha captcha = CaptchaUtil.createShearCaptcha(120, 40, 4, 4);
+        RandomGenerator randomGenerator = new RandomGenerator("0123456789abcdefghijklmnopqrstuvwxyz", 4);
+        captcha.setGenerator(randomGenerator);
+        captcha.createCode();
+        
+        String code = captcha.getCode().toLowerCase();
+        
+        saveCaptcha(captchaUuid, code);
+        
+        logger.info("验证码已生成: uuid={}, code={}", captchaUuid, code);
+        
+        String base64Image = "";
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            ImageIO.write(captcha.getImage(), "jpeg", baos);
+            byte[] imageBytes = baos.toByteArray();
+            base64Image = Base64.getEncoder().encodeToString(imageBytes);
+        } catch (Exception e) {
+            logger.error("验证码图片转base64失败", e);
+        }
+        
+        Map<String, Object> result = new HashMap<>();
+        result.put("uuid", captchaUuid);
+        result.put("imgBase64", "data:image/jpeg;base64," + base64Image);
+        
+        return Result.success(result);
     }
     
     @GetMapping("/info")
