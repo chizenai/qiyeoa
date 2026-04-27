@@ -67,7 +67,9 @@
           <el-row :gutter="20">
             <el-col :span="4" v-for="item in quickActions" :key="item.path">
               <router-link :to="item.path" class="quick-action">
-                <el-icon class="action-icon"><component :is="item.icon" /></el-icon>
+                <div class="type-icon" :style="{ background: item.color }">
+                  <el-icon :size="32"><component :is="item.icon" /></el-icon>
+                </div>
                 <span>{{ item.name }}</span>
               </router-link>
             </el-col>
@@ -84,14 +86,14 @@
               </el-link>
             </div>
           </template>
-          <div class="notice-list">
-            <div class="notice-item" v-for="item in recentNotices" :key="item.id">
+          <div class="notice-list" v-loading="noticeLoading">
+            <div class="notice-item" v-for="item in recentNotices" :key="item.id" @click="viewNotice(item)">
               <div class="notice-title" :title="item.title">
                 <el-tag v-if="item.level === 1" type="danger" size="small">重要</el-tag>
                 <el-tag v-else type="info" size="small">普通</el-tag>
                 <span class="title-text">{{ item.title }}</span>
               </div>
-              <div class="notice-time">{{ item.createTime }}</div>
+              <div class="notice-time">{{ formatDate(item.publishTime) }}</div>
             </div>
             <el-empty v-if="recentNotices.length === 0" description="暂无公告" />
           </div>
@@ -107,7 +109,7 @@
               <span>本月考勤统计</span>
             </div>
           </template>
-          <div ref="attendanceChart" class="chart-container"></div>
+          <div ref="attendanceChart" class="chart-container" v-loading="chartLoading"></div>
         </el-card>
       </el-col>
       <el-col :span="12">
@@ -125,7 +127,7 @@
               :timestamp="item.time"
               placement="top"
             >
-              <el-card :shadow="item.status === 'done' ? 'never' : 'hover'">
+              <el-card :shadow="item.status === 'done' ? 'never' : 'hover'" class="process-card">
                 <h4>{{ item.title }}</h4>
                 <p style="margin: 0; color: #909399; font-size: 13px;">
                   {{ item.description }}
@@ -136,25 +138,61 @@
         </el-card>
       </el-col>
     </el-row>
+    
+    <el-dialog v-model="noticeDetailVisible" title="公告详情" width="600px">
+      <el-descriptions :column="2" border v-if="currentNotice">
+        <el-descriptions-item label="发布人">{{ currentNotice.publisherName }}</el-descriptions-item>
+        <el-descriptions-item label="发布时间">{{ formatDateTime(currentNotice.publishTime) }}</el-descriptions-item>
+        <el-descriptions-item label="标题" :span="2">{{ currentNotice.title }}</el-descriptions-item>
+      </el-descriptions>
+      <el-divider content-position="left">公告内容</el-divider>
+      <div class="notice-content" v-html="currentNotice?.content"></div>
+      <template #footer>
+        <el-button @click="noticeDetailVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
-import { getTodayStatus } from '@/api/attendance'
+import { ElMessage } from 'element-plus'
+import dayjs from 'dayjs'
+import { getTodayStatus, getStatistics, getStatisticsDetail } from '@/api/attendance'
+import { getNoticeList } from '@/api/notice'
+import { getUnreadCount } from '@/api/notice'
+import { getStats } from '@/api/approval'
 
 const router = useRouter()
 const todayPunchStatus = ref('未打卡')
 const hasPunched = ref(false)
 const morningPunched = ref(false)
 const eveningPunched = ref(false)
-const pendingCount = ref(5)
-const noticeCount = ref(3)
-const meetingCount = ref(2)
+const pendingCount = ref(0)
+const noticeCount = ref(0)
+const meetingCount = ref(0)
 const attendanceChart = ref(null)
+const chartLoading = ref(false)
+const noticeLoading = ref(false)
+const noticeDetailVisible = ref(false)
+const currentNotice = ref(null)
 let refreshTimer = null
+let punchReminderTimer = null
+
+const quickActions = [
+  { name: '打卡', icon: 'Clock', color: '#667eea', path: '/attendance/punch' },
+  { name: '请假申请', icon: 'Calendar', color: '#409eff', path: '/approval/my-approval' },
+  { name: '写日报', icon: 'EditPen', color: '#67c23a', path: '/report/daily' },
+  { name: '会议室预约', icon: 'OfficeBuilding', color: '#e6a23c', path: '/meeting/reservation' },
+  { name: '加班申请', icon: 'Timer', color: '#67c23a', path: '/approval/my-approval' },
+  { name: '报销申请', icon: 'Money', color: '#f56c6c', path: '/approval/my-approval' }
+]
+
+const recentNotices = ref([])
+
+const todoList = ref([])
 
 const loadPunchStatus = async () => {
   try {
@@ -181,6 +219,47 @@ const loadPunchStatus = async () => {
   }
 }
 
+const loadApprovalStats = async () => {
+  try {
+    const res = await getStats()
+    if (res.code === 200) {
+      pendingCount.value = res.data.pending || 0
+    }
+  } catch (e) {
+    console.error('Load approval stats error:', e)
+  }
+}
+
+const loadUnreadCount = async () => {
+  try {
+    const res = await getUnreadCount()
+    if (res.code === 200) {
+      noticeCount.value = res.data.total || 0
+    }
+  } catch (e) {
+    console.error('Load unread count error:', e)
+  }
+}
+
+const loadNotices = async () => {
+  noticeLoading.value = true
+  try {
+    const res = await getNoticeList({ page: 1, size: 5, type: 2 })
+    if (res.code === 200) {
+      recentNotices.value = res.data.records || []
+    }
+  } catch (e) {
+    console.error('Load notices error:', e)
+  } finally {
+    noticeLoading.value = false
+  }
+}
+
+const viewNotice = (item) => {
+  currentNotice.value = item
+  noticeDetailVisible.value = true
+}
+
 const goToPunch = () => {
   router.push('/attendance/punch')
 }
@@ -200,31 +279,171 @@ const startMidnightRefresh = () => {
   refreshTimer = setInterval(checkMidnight, 1000)
 }
 
-const quickActions = [
-  { name: '打卡', icon: 'Clock', path: '/attendance/punch' },
-  { name: '请假申请', icon: 'Calendar', path: '/approval/my-approval' },
-  { name: '写日报', icon: 'EditPen', path: '/report/daily' },
-  { name: '会议室预约', icon: 'OfficeBuilding', path: '/meeting/reservation' },
-  { name: '加班申请', icon: 'Timer', path: '/approval/my-approval' },
-  { name: '报销申请', icon: 'Money', path: '/approval/my-approval' }
-]
+const setupPunchReminder = () => {
+  const checkTime = () => {
+    const now = new Date()
+    const hours = now.getHours()
+    const minutes = now.getMinutes()
+    
+    if (hours === 8 && minutes === 45 && !morningPunched.value) {
+      showReminder('上班打卡提醒', '距离上班打卡还有15分钟，请记得打卡！')
+    }
+    
+    if (hours === 17 && minutes === 45 && !eveningPunched.value) {
+      showReminder('下班打卡提醒', '距离下班打卡还有15分钟，请记得打卡！')
+    }
+  }
+  
+  punchReminderTimer = setInterval(checkTime, 60000)
+}
 
-const recentNotices = [
-  { id: 1, title: '关于2024年春节放假安排的通知', level: 1, createTime: '2024-01-15' },
-  { id: 2, title: '公司系统升级维护通知', level: 0, createTime: '2024-01-14' },
-  { id: 3, title: '关于加强办公网络安全的通知', level: 0, createTime: '2024-01-13' }
-]
+const showReminder = (title, message) => {
+  ElMessage({
+    message: message,
+    type: 'warning',
+    duration: 0,
+    showClose: true
+  })
+  
+  if ('Notification' in window) {
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body: message })
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission()
+    }
+  }
+}
 
-const todoList = [
-  { title: '提交日报', description: '今日工作内容汇报', time: '今天 18:00', status: 'pending' },
-  { title: '审批请假申请', description: '张三的年假申请', time: '今天 17:00', status: 'pending' },
-  { title: '参加部门会议', description: '季度工作总结会议', time: '明天 09:00', status: 'pending' }
-]
+const formatDate = (date) => {
+  return date ? dayjs(date).format('YYYY-MM-DD') : '-'
+}
+
+const formatDateTime = (time) => {
+  return time ? dayjs(time).format('YYYY-MM-DD HH:mm:ss') : '-'
+}
+
+const initAttendanceChart = async () => {
+  chartLoading.value = true
+  try {
+    const statsRes = await getStatistics({})
+    const detailRes = await getStatisticsDetail({})
+    
+    const statsData = statsRes.code === 200 ? statsRes.data : {}
+    const detailData = detailRes.code === 200 ? detailRes.data : []
+    
+    const chart = echarts.init(attendanceChart.value)
+    
+    const dates = []
+    const normalData = []
+    const lateData = []
+    const earlyData = []
+    
+    const today = dayjs()
+    const daysInMonth = today.daysInMonth()
+    
+    for (let i = 1; i <= daysInMonth; i++) {
+      dates.push(i + '号')
+      const dayDate = today.date(i)
+      const dayOfWeek = dayDate.day()
+      
+      if (dayOfWeek === 0 || dayOfWeek === 6) {
+        normalData.push(0)
+        lateData.push(0)
+        earlyData.push(0)
+      } else {
+        const record = detailData.find(d => dayjs(d.date).date() === i)
+        if (record) {
+          normalData.push(record.status === 1 ? 1 : 0)
+          lateData.push(record.status === 2 ? 1 : 0)
+          earlyData.push(record.status === 3 ? 1 : 0)
+        } else {
+          normalData.push(1)
+          lateData.push(0)
+          earlyData.push(0)
+        }
+      }
+    }
+    
+    chart.setOption({
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: {
+          type: 'shadow'
+        }
+      },
+      legend: {
+        data: ['出勤', '迟到', '早退', '旷工']
+      },
+      grid: {
+        left: '3%',
+        right: '4%',
+        bottom: '3%',
+        containLabel: true
+      },
+      xAxis: {
+        type: 'category',
+        data: dates
+      },
+      yAxis: {
+        type: 'value'
+      },
+      series: [
+        {
+          name: '出勤',
+          type: 'bar',
+          stack: 'total',
+          data: normalData,
+          itemStyle: { color: '#67c23a' }
+        },
+        {
+          name: '迟到',
+          type: 'bar',
+          stack: 'total',
+          data: lateData,
+          itemStyle: { color: '#e6a23c' }
+        },
+        {
+          name: '早退',
+          type: 'bar',
+          stack: 'total',
+          data: earlyData,
+          itemStyle: { color: '#f56c6c' }
+        },
+        {
+          name: '旷工',
+          type: 'bar',
+          stack: 'total',
+          data: [],
+          itemStyle: { color: '#909399' }
+        }
+      ]
+    })
+    
+    window.addEventListener('resize', () => chart.resize())
+  } catch (e) {
+    console.error('Init chart error:', e)
+  } finally {
+    chartLoading.value = false
+  }
+}
+
+const loadTodoList = () => {
+  todoList.value = [
+    { title: '提交日报', description: '今日工作内容汇报', time: '今天 18:00', status: 'pending' },
+    { title: '审批请假申请', description: '待处理的审批申请', time: '今天 17:00', status: 'pending' },
+    { title: '参加部门会议', description: '季度工作总结会议', time: '明天 09:00', status: 'pending' }
+  ]
+}
 
 onMounted(() => {
   loadPunchStatus()
+  loadApprovalStats()
+  loadUnreadCount()
+  loadNotices()
   initAttendanceChart()
+  loadTodoList()
   startMidnightRefresh()
+  setupPunchReminder()
 })
 
 onUnmounted(() => {
@@ -232,67 +451,11 @@ onUnmounted(() => {
     clearInterval(refreshTimer)
     refreshTimer = null
   }
+  if (punchReminderTimer) {
+    clearInterval(punchReminderTimer)
+    punchReminderTimer = null
+  }
 })
-
-const initAttendanceChart = () => {
-  const chart = echarts.init(attendanceChart.value)
-  chart.setOption({
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: {
-        type: 'shadow'
-      }
-    },
-    legend: {
-      data: ['出勤', '迟到', '早退', '旷工']
-    },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      containLabel: true
-    },
-    xAxis: {
-      type: 'category',
-      data: ['第1周', '第2周', '第3周', '第4周']
-    },
-    yAxis: {
-      type: 'value'
-    },
-    series: [
-      {
-        name: '出勤',
-        type: 'bar',
-        stack: 'total',
-        data: [5, 5, 5, 5],
-        itemStyle: { color: '#67c23a' }
-      },
-      {
-        name: '迟到',
-        type: 'bar',
-        stack: 'total',
-        data: [0, 1, 0, 0],
-        itemStyle: { color: '#e6a23c' }
-      },
-      {
-        name: '早退',
-        type: 'bar',
-        stack: 'total',
-        data: [0, 0, 0, 1],
-        itemStyle: { color: '#f56c6c' }
-      },
-      {
-        name: '旷工',
-        type: 'bar',
-        stack: 'total',
-        data: [0, 0, 0, 0],
-        itemStyle: { color: '#909399' }
-      }
-    ]
-  })
-  
-  window.addEventListener('resize', () => chart.resize())
-}
 </script>
 
 <style lang="scss" scoped>
@@ -367,18 +530,25 @@ const initAttendanceChart = () => {
       align-items: center;
       padding: 20px;
       text-decoration: none;
-      color: #606266;
+      border: 1px solid #ebeef5;
       border-radius: 8px;
       transition: all 0.3s;
+      color: #606266;
       
       &:hover {
-        background-color: #f5f7fa;
-        color: #409eff;
+        border-color: #409eff;
+        box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
       }
       
-      .action-icon {
-        font-size: 32px;
-        margin-bottom: 8px;
+      .type-icon {
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        margin-bottom: 12px;
       }
     }
     
@@ -386,9 +556,15 @@ const initAttendanceChart = () => {
       .notice-item {
         padding: 12px 0;
         border-bottom: 1px solid #ebeef5;
+        cursor: pointer;
+        transition: background-color 0.3s;
         
         &:last-child {
           border-bottom: none;
+        }
+        
+        &:hover {
+          background-color: #f5f7fa;
         }
         
         .notice-title {
@@ -404,12 +580,7 @@ const initAttendanceChart = () => {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            cursor: pointer;
             color: #303133;
-            
-            &:hover {
-              color: #409eff;
-            }
           }
         }
         
@@ -423,6 +594,16 @@ const initAttendanceChart = () => {
     .chart-container {
       height: 300px;
     }
+  }
+  
+  .process-card {
+    margin: 0;
+  }
+  
+  .notice-content {
+    line-height: 1.8;
+    color: #303133;
+    white-space: pre-wrap;
   }
 }
 </style>

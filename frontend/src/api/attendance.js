@@ -31,11 +31,43 @@ export function getStatistics(params) {
   })
 }
 
+export function getStatisticsDetail(params) {
+  return request({
+    url: '/attendance/statistics/detail',
+    method: 'get',
+    params
+  })
+}
+
 export function exportReport(params) {
   return request({
     url: '/attendance/export',
     method: 'get',
     params,
     responseType: 'blob'
+  })
+}
+
+export function getAppealList(params) {
+  return request({
+    url: '/attendance/appeal/list',
+    method: 'get',
+    params
+  })
+}
+
+export function createAppeal(data) {
+  return request({
+    url: '/attendance/appeal',
+    method: 'post',
+    data
+  })
+}
+
+export function approveAppeal(id, data) {
+  return request({
+    url: `/attendance/appeal/approve/${id}`,
+    method: 'post',
+    data
   })
 }

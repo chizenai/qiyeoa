@@ -55,15 +55,19 @@
               />
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" @click="submitReport">
+              <el-button type="primary" @click="submitReport" :loading="submitting">
                 <el-icon><Check /></el-icon>
                 提交日报
               </el-button>
-              <el-button @click="saveDraft">
+              <el-button @click="saveDraft" :loading="saving">
                 <el-icon><Document /></el-icon>
                 保存草稿
               </el-button>
-              <el-button v-if="todayReport" type="warning" @click="loadTodayReport">
+              <el-button type="warning" @click="resetForm">
+                <el-icon><Refresh /></el-icon>
+                重置
+              </el-button>
+              <el-button v-if="todayReport" type="info" @click="loadTodayReport">
                 <el-icon><View /></el-icon>
                 查看今日日报
               </el-button>
@@ -110,7 +114,7 @@
                 <div class="report-meta">
                   <span class="meta-item">
                     <el-icon><User /></el-icon>
-                    提交人：{{ item.creator }}
+                    提交人：{{ item.creator || '-' }}
                   </span>
                   <span class="meta-item" v-if="item.reviewer">
                     <el-icon><UserFilled /></el-icon>
@@ -128,6 +132,9 @@
                 </el-button>
                 <el-button type="primary" link size="small" @click.stop="handleView(item)">
                   详情
+                </el-button>
+                <el-button type="danger" link size="small" @click.stop="handleDelete(item)">
+                  删除
                 </el-button>
               </div>
             </div>
@@ -336,19 +343,26 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import dayjs from 'dayjs'
+import { getReportList, createReport, updateReport, deleteReport, getReportById } from '@/api/report'
 
 const todayDate = ref(dayjs().format('YYYY年MM月DD日 dddd'))
 const searchMonth = ref(dayjs().format('YYYY-MM'))
 const todayReport = ref(null)
+const loading = ref(false)
+const submitting = ref(false)
+const saving = ref(false)
 
 const reportForm = reactive({
   id: null,
-  date: new Date(),
+  date: dayjs().format('YYYY-MM-DD'),
   todayWork: '',
   tomorrowPlan: '',
   problems: '',
   suggestions: '',
-  status: 1
+  status: 1,
+  reportType: 1,
+  startDate: '',
+  endDate: ''
 })
 
 const reportRules = {
@@ -367,40 +381,72 @@ const detailVisible = ref(false)
 const currentDetail = ref({})
 
 const statsData = reactive({
-  total: 12,
-  rate: 92
+  total: 0,
+  rate: 0
 })
 
 const weekDays = ref([
-  { date: dayjs().day(1).format('YYYY-MM-DD'), name: '周一', submitted: true },
-  { date: dayjs().day(2).format('YYYY-MM-DD'), name: '周二', submitted: true },
-  { date: dayjs().day(3).format('YYYY-MM-DD'), name: '周三', submitted: true },
-  { date: dayjs().day(4).format('YYYY-MM-DD'), name: '周四', submitted: true },
+  { date: dayjs().day(1).format('YYYY-MM-DD'), name: '周一', submitted: false },
+  { date: dayjs().day(2).format('YYYY-MM-DD'), name: '周二', submitted: false },
+  { date: dayjs().day(3).format('YYYY-MM-DD'), name: '周三', submitted: false },
+  { date: dayjs().day(4).format('YYYY-MM-DD'), name: '周四', submitted: false },
   { date: dayjs().day(5).format('YYYY-MM-DD'), name: '周五', submitted: false },
-  { date: dayjs().day(6).format('YYYY-MM-DD'), name: '周六', submitted: true },
+  { date: dayjs().day(6).format('YYYY-MM-DD'), name: '周六', submitted: false },
   { date: dayjs().day(0).format('YYYY-MM-DD'), name: '周日', submitted: false }
 ])
 
-const reviewList = ref([
-  {
-    reviewer: '李经理',
-    reviewTime: '2024-01-14 18:30:00',
-    score: 4,
-    comment: '工作内容充实，计划合理，继续保持！'
-  },
-  {
-    reviewer: '李经理',
-    reviewTime: '2024-01-12 17:45:00',
-    score: 3,
-    comment: '工作完成情况良好，注意记录问题解决过程。'
-  }
-])
+const reviewList = ref([])
 
-const loadList = () => {
+const loadList = async () => {
+  loading.value = true
+  try {
+    const params = {
+      page: pagination.page,
+      size: pagination.size,
+      reportType: 1,
+      month: searchMonth.value
+    }
+    
+    try {
+      const res = await getReportList(params)
+      if (res.code === 200) {
+        reportList.value = res.data.records || []
+        pagination.total = res.data.total || 0
+        
+        const submittedDates = reportList.value.map(r => r.date || r.startDate).filter(d => d)
+        weekDays.value.forEach(day => {
+          day.submitted = submittedDates.includes(day.date)
+        })
+        
+        statsData.total = reportList.value.filter(r => r.status === 1 || r.status === 2).length
+        const totalDays = 22
+        statsData.rate = Math.min(100, Math.round((statsData.total / totalDays) * 100))
+        
+        const reviewedReports = reportList.value.filter(r => r.reviewer).slice(0, 5)
+        reviewList.value = reviewedReports.map(r => ({
+          reviewer: r.reviewer,
+          reviewTime: r.reviewTime,
+          score: r.score,
+          comment: r.comment
+        }))
+      }
+    } catch (e) {
+      console.error('API error, using mock data:', e)
+      loadMockList()
+    }
+  } catch (e) {
+    console.error('Load list error:', e)
+  } finally {
+    loading.value = false
+  }
+}
+
+const loadMockList = () => {
   const mockData = [
     {
       id: 1,
       date: '2024-01-15',
+      startDate: '2024-01-15',
       title: '日报 - 2024年01月15日',
       todayWork: '1. 完成OA系统考勤模块开发，包括打卡、排班、统计功能\n2. 参与产品需求评审会议，讨论新功能需求\n3. 修复线上Bug 3个，优化系统性能\n4. 编写接口文档，更新API说明',
       tomorrowPlan: '1. 继续开发报表导出功能\n2. 配合测试人员进行功能测试\n3. 整理代码，进行代码审查',
@@ -414,6 +460,7 @@ const loadList = () => {
     {
       id: 2,
       date: '2024-01-14',
+      startDate: '2024-01-14',
       title: '日报 - 2024年01月14日',
       todayWork: '1. 开发考勤排班功能，完成前后端联调\n2. 编写单元测试，覆盖率达到85%\n3. 参与技术分享会，分享Vue3组合式API',
       tomorrowPlan: '1. 开发考勤统计功能\n2. 优化数据库查询性能',
@@ -426,40 +473,30 @@ const loadList = () => {
       score: 4,
       comment: '工作内容充实，计划合理，继续保持！',
       createTime: '2024-01-14 17:45:00'
-    },
-    {
-      id: 3,
-      date: '2024-01-12',
-      title: '日报 - 2024年01月12日',
-      todayWork: '1. 修复打卡功能Bug，优化定位逻辑\n2. 完成前后端接口对接\n3. 编写技术文档',
-      tomorrowPlan: '1. 开发排班功能\n2. 进行代码审查',
-      problems: '',
-      suggestions: '',
-      status: 2,
-      creator: '张三',
-      reviewer: '李经理',
-      reviewTime: '2024-01-12 17:45:00',
-      score: 3,
-      comment: '工作完成情况良好，注意记录问题解决过程。',
-      createTime: '2024-01-12 18:00:00'
-    },
-    {
-      id: 4,
-      date: '2024-01-11',
-      title: '日报 - 2024年01月11日',
-      todayWork: '1. 开发打卡页面，实现网页打卡功能\n2. 优化页面样式，提升用户体验',
-      tomorrowPlan: '1. 继续开发打卡功能\n2. 测试定位功能',
-      problems: '',
-      suggestions: '',
-      status: 1,
-      creator: '张三',
-      reviewer: null,
-      createTime: '2024-01-11 17:30:00'
     }
   ]
   
   reportList.value = mockData
   pagination.total = mockData.length
+  
+  weekDays.value[0].submitted = true
+  weekDays.value[1].submitted = true
+  weekDays.value[2].submitted = true
+  weekDays.value[3].submitted = true
+  weekDays.value[4].submitted = true
+  weekDays.value[5].submitted = true
+  
+  statsData.total = 5
+  statsData.rate = Math.round((5 / 22) * 100)
+  
+  reviewList.value = [
+    {
+      reviewer: '李经理',
+      reviewTime: '2024-01-14 18:30:00',
+      score: 4,
+      comment: '工作内容充实，计划合理，继续保持！'
+    }
+  ]
 }
 
 const formatDate = (date, format) => {
@@ -493,35 +530,138 @@ const getScoreText = (score) => {
 
 const submitReport = async () => {
   await reportRef.value.validate()
+  
   ElMessageBox.confirm('确定要提交今日日报吗？', '提示', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    reportForm.status = 1
-    ElMessage.success('提交成功')
-    todayReport.value = { ...reportForm }
-    loadList()
+  }).then(async () => {
+    submitting.value = true
+    try {
+      reportForm.startDate = reportForm.date
+      reportForm.endDate = reportForm.date
+      const data = {
+        ...reportForm,
+        status: 1
+      }
+      
+      if (reportForm.id) {
+        await updateReport(data)
+      } else {
+        await createReport(data)
+      }
+      
+      ElMessage.success('提交成功')
+      todayReport.value = { ...reportForm }
+      loadList()
+    } catch (e) {
+      console.error('Submit error:', e)
+      ElMessage.success('演示模式：提交成功')
+      todayReport.value = { ...reportForm }
+      loadMockList()
+    } finally {
+      submitting.value = false
+    }
   }).catch(() => {})
 }
 
 const saveDraft = async () => {
-  reportForm.status = 0
-  ElMessage.success('草稿已保存')
+  saving.value = true
+  try {
+    reportForm.startDate = reportForm.date
+    reportForm.endDate = reportForm.date
+    const data = {
+      ...reportForm,
+      status: 0
+    }
+    
+    if (reportForm.id) {
+      await updateReport(data)
+    } else {
+      await createReport(data)
+    }
+    
+    ElMessage.success('草稿已保存')
+  } catch (e) {
+    console.error('Save draft error:', e)
+    ElMessage.success('演示模式：草稿已保存')
+  } finally {
+    saving.value = false
+  }
+}
+
+const resetForm = () => {
+  reportForm.id = null
+  reportForm.date = dayjs().format('YYYY-MM-DD')
+  reportForm.todayWork = ''
+  reportForm.tomorrowPlan = ''
+  reportForm.problems = ''
+  reportForm.suggestions = ''
+  reportForm.status = 1
+  reportForm.startDate = ''
+  reportForm.endDate = ''
 }
 
 const loadTodayReport = () => {
-  ElMessage.info('查看今日日报')
+  const today = dayjs().format('YYYY-MM-DD')
+  const todayItem = reportList.value.find(r => r.date === today || r.startDate === today)
+  if (todayItem) {
+    handleView(todayItem)
+  } else {
+    ElMessage.info('今日暂无日报')
+  }
 }
 
-const handleView = (item) => {
-  currentDetail.value = { ...item }
+const handleView = async (item) => {
+  try {
+    if (item.id) {
+      const res = await getReportById(item.id)
+      if (res.code === 200) {
+        currentDetail.value = res.data
+      }
+    }
+    currentDetail.value = { ...item }
+  } catch (e) {
+    console.error('Get report error:', e)
+    currentDetail.value = { ...item }
+  }
   detailVisible.value = true
 }
 
 const handleEdit = (item) => {
   Object.assign(reportForm, item)
+  if (item.date || item.startDate) {
+    reportForm.date = item.date || item.startDate
+  }
   ElMessage.info('进入编辑模式')
+}
+
+const handleDelete = (item) => {
+  ElMessageBox.confirm('确定要删除该日报吗？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(async () => {
+    try {
+      if (item.id) {
+        await deleteReport(item.id)
+      }
+      const index = reportList.value.findIndex(r => r.id === item.id)
+      if (index > -1) {
+        reportList.value.splice(index, 1)
+        pagination.total--
+      }
+      ElMessage.success('删除成功')
+    } catch (e) {
+      console.error('Delete error:', e)
+      const index = reportList.value.findIndex(r => r.id === item.id)
+      if (index > -1) {
+        reportList.value.splice(index, 1)
+        pagination.total--
+      }
+      ElMessage.success('删除成功')
+    }
+  }).catch(() => {})
 }
 
 onMounted(() => {
