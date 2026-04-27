@@ -2,7 +2,7 @@
   <el-container class="layout-container">
     <el-aside :width="isCollapse ? '64px' : '220px'" class="layout-aside">
       <div class="logo">
-        <img src="@/assets/logo.png" alt="logo" v-if="!isCollapse" />
+        <img src="@/assets/logo.svg" alt="logo" v-if="!isCollapse" />
         <span v-if="!isCollapse">企业OA</span>
       </div>
       <el-menu
@@ -216,21 +216,27 @@ const submitPassword = async () => {
       border-right: none;
       background-color: #304156;
       
-      .el-menu-item,
-      .el-sub-menu__title {
-        color: #bfcbd9;
+      :deep(.el-menu-item),
+      :deep(.el-sub-menu__title) {
+        color: #fff;
         
         &:hover {
           background-color: #263445;
+          color: #409eff;
         }
       }
       
-      .el-menu-item.is-active {
+      :deep(.el-menu-item.is-active) {
         background-color: #409eff;
         color: #fff;
       }
       
-      .el-sub-menu.is-active > .el-sub-menu__title {
+      :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
+        color: #409eff;
+        background-color: #263445;
+      }
+      
+      :deep(.el-menu--collapse .el-sub-menu__title) {
         color: #fff;
       }
     }
